@@ -4,6 +4,7 @@ const G=9.81,M=1320,IZ=1900,A=1.49,B=1.31,LB=A+B,clamp=(x,a,b)=>Math.min(b,Math.
 export const TOP=[72,112,152,194,240,286,335];
 export function newCar(i,ai){return{i,ai,x:0,y:0,z:0,yaw:0,vx:0,vy:0,r:0,s:0,lat:0,lap:0,prog:0,steer:0,spin:0,gear:1,rpm:1000,thr:0,brk:0,pitch:0,roll:0,pv:0,rv:0,ax:0,ay:0,slip:0,off:0,shift:0,best:0,laps:[],t0:0,done:0,bias:0,bv:0,tl:null,hit:0,scrape:0,wrong:0};}
 export function place(c,s,lat){const q=T.pos(s,lat);Object.assign(c,{x:q.x,y:q.y,z:q.z,yaw:q.yaw,vx:0,vy:0,r:0,s:T.mod(s,T.LEN),lat,steer:0,bias:0,bv:0,tl:lat,gear:1,rpm:1000,pitch:0,roll:0,ax:0,ay:0,slip:0});}
+const KL=1.6; // Seitenführung über der reinen Haftung: das Auto folgt der Lenkung auch bei Tempo
 let GRIP=1;export const setGrip=g=>{GRIP=g;};
 const mu=c=>{const l=Math.abs(c.lat);return GRIP*(l<6.6?1.86:l<7.7?1.5:.86);};
 function gears(c,dt){const v=Math.abs(c.vx)*3.6;c.shift=Math.max(0,c.shift-dt);if(c.shift<=0){const r=v/TOP[c.gear-1];if(r>.965&&c.gear<7){c.gear++;c.shift=.11;c.up=1;}else if(c.gear>1&&v/TOP[c.gear-2]<.70){c.gear--;c.shift=.09;c.dn=1;}}
@@ -12,8 +13,8 @@ export function drive(c,inp,h,hold){
   const v=c.vx,av=Math.abs(v),m=mu(c),down=1+Math.min(.55,av*av*.000085);
   c.thr+=(inp.thr-c.thr)*Math.min(1,h*14);c.brk+=(inp.brk-c.brk)*Math.min(1,h*16);
   // Lenkung: Einschlag auf das begrenzt, was die Vorderreifen bei dem Tempo umsetzen können
-  const lim=Math.min(.62,Math.atan(LB*m*G*down/Math.max(16,v*v))+.06+.055*Math.exp(-((av/48)**4))),beta=av>4?Math.atan2(c.vy-B*c.r,av):0;
-  const want=clamp(inp.steer*lim-Math.sign(beta)*Math.max(0,Math.min(.5,Math.abs(beta))-.07)*-.6*Math.min(1,av/12),-.66,.66),rate=(Math.abs(inp.steer)<.05?5:4.2)*h/(1+av*.006);c.steer+=clamp(want-c.steer,-rate*1.0,rate*1.0);
+  const lim=Math.min(.62,Math.atan(LB*m*KL*G*down/Math.max(16,v*v))+.085+.05*Math.exp(-((av/48)**4))),beta=av>4?Math.atan2(c.vy-B*c.r,av):0;
+  const want=clamp(inp.steer*lim-Math.sign(beta)*Math.max(0,Math.min(.5,Math.abs(beta))-.07)*-.6*Math.min(1,av/12),-.66,.66),rate=(Math.abs(inp.steer)<.05?7:6.5)*h/(1+av*.004);c.steer+=clamp(want-c.steer,-rate*1.0,rate*1.0);
   const rev=inp.brk>.1&&inp.thr<.1&&v<1.2;let Fx=0,Fb=0;
   if(hold){c.vx=c.vy=c.r=0;c.thr=inp.thr;gears(c,h);if(inp.thr>.1)c.rpm=3800+Math.sin(performance.now()/60)*350;return;}
   if(rev)Fx=v>-9?-c.brk*5200:0;else{Fx=c.shift>0?0:c.thr*Math.min(12800,500e3/Math.max(av,8));Fb=c.brk*M*G*1.32*Math.min(1,m*down)*(1-.42*Math.abs(inp.steer)*Math.min(1,av/12));if(v<-.3&&c.thr>.1)Fb=9000;}
@@ -22,13 +23,14 @@ export function drive(c,inp,h,hold){
   const slipK=x=>Math.sin(1.45*Math.atan(9.5*x));
   let ay,al=0;const sg=Math.sign(v)||1,brakeF=Math.min(Fb,av*M/h)*sg;
   // Traktionskontrolle: Antriebskraft nur bis zur Haftgrenze
-  const use=Math.min(1,Math.abs(c.ay)/(m*G*down)),tc=(GRIP>.9?(Math.abs(c.steer)>.12?.82:.95):.80*Math.sqrt(Math.max(.10,1-use*use))*(c.slip>.03?.55:1));let drv=clamp(Fx,-m*Fr*.93,m*Fr*tc);if(inp.hb&&av>3)drv=0;
+  const use=Math.min(1,Math.abs(c.ay)/(m*KL*G*down)),tc=(GRIP>.9?(Math.abs(c.steer)>.12?.82:.95):.80*Math.sqrt(Math.max(.10,1-use*use))*(c.slip>.03?.55:1));let drv=clamp(Fx,-m*Fr*.93,m*Fr*tc);if(inp.hb&&av>3)drv=0;
   const fxR=drv-brakeF*.4-(inp.hb?Math.min(4200,av*M/h)*sg:0),fxF=-brakeF*.6;
   if(av>3){const aF=Math.atan2(c.vy+A*c.r,av)-c.steer*sg,aR=Math.atan2(c.vy-B*c.r,av);
     const cf=Math.sqrt(Math.max(.5,1-(fxF/(m*Ff))**2)),cr=Math.sqrt(Math.max(.12,1-(fxR/(m*Fr))**2))*(inp.hb?.48:1);
-    const yF=-m*Ff*slipK(aF)*cf,yR=-m*1.1*Fr*slipK(aR)*cr;ay=(yF*Math.cos(c.steer)+yR)/M;al=(A*yF*Math.cos(c.steer)-B*yR)/IZ;c.slip=Math.max(Math.abs(aR)-.115,(Math.abs(aF)-.19)*.6,0);
+    const yF=-m*KL*Ff*slipK(aF)*cf,yR=-m*KL*1.12*Fr*slipK(aR)*cr;ay=(yF*Math.cos(c.steer)+yR)/M;al=(A*yF*Math.cos(c.steer)-B*yR)/IZ;c.slip=Math.max(Math.abs(aR)-.115,(Math.abs(aF)-.19)*.6,0);
     // ESP: dämpft Gierrate über dem Soll
-    const rT=v*Math.tan(c.steer)/(LB+.0011*v*v);if(!inp.hb&&Math.abs(c.r)>Math.abs(rT)&&av>10)al-=(c.r-rT)*2.6;
+    const rT=v*Math.tan(c.steer)/(LB+.0005*v*v);if(!inp.hb&&Math.abs(c.r)>Math.abs(rT)&&av>10)al-=(c.r-rT)*2.6;
+    if(!inp.hb&&av>8){const e=Math.abs(aR)-.12;if(e>0)al+=Math.sign(aR)*Math.min(e,.35)*70-c.r*Math.min(1,e*8)*2.5;} // fängt das ausbrechende Heck
   }else{const rT=v*Math.tan(c.steer)/LB;ay=0;c.r+=(rT-c.r)*Math.min(1,h*18);c.vy*=Math.exp(-h*14);c.slip=0;}
   if(inp.hb&&av>5)c.slip=Math.max(c.slip,.12);
   const grade=Math.sin(T.at(T.PITCH,c.s))*G*Math.cos(c.yaw-T.yawAt(c.s)),off=Math.abs(c.lat)>7.6;
