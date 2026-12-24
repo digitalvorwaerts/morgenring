@@ -39,6 +39,7 @@ export const trackStats=()=>({fest:solid.cur,voll:solid.full,wasser:water.cur,wV
 export function clearTracks(){if(!solid)return;solid.clear();water.clear();NOW.value=0;}
 export const tickTracks=dt=>{NOW.value+=dt;};
 export function track(id,x,y,z,yaw,k,step,kind=SCHNEE){(kind===WASSER?water:solid).add(id,[x,y,z,yaw],k,step,kind);}
+export function warmTracks(r){const a=r.autoClear;r.setRenderTarget(rt);r.render(scR,camR);r.setRenderTarget(null);r.autoClear=a;}
 export function drawTracks(r,cam){const a=solid.g.instanceCount>0,b=ENV.wet>.9&&water.g.instanceCount>0,on=a||b;UU.uTR.value.w=on?1:0;far.visible=a;if(!on)return;far.material.uniforms.lum.value=Math.min(1.2,ENV.lum);solid.m.visible=a;water.m.visible=b;solid.flush();water.flush();
   const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1,t=HALF*2/rt.width*4;UU.uTR.value.set(Math.round((cam.position.x-e[8]/h*AHEAD)/t)*t,Math.round((cam.position.z-e[10]/h*AHEAD)/t)*t,.5/HALF,1);
   r.setRenderTarget(rt);r.setClearColor(0,1);r.clear();const ac=r.autoClear;r.autoClear=false;r.render(scR,camR);r.autoClear=ac;r.setRenderTarget(null);r.setClearColor(0,0);}
