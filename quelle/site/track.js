@@ -48,10 +48,17 @@ const h2=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floo
 const vn=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let f=x-i,g=y-j;f=f*f*(3-2*f);g=g*g*(3-2*g);return (h2(i,j)*(1-f)+h2(i+1,j)*f)*(1-g)+(h2(i,j+1)*(1-f)+h2(i+1,j+1)*f)*g;};
 export const fbm=(x,y)=>vn(x,y)*.55+vn(x*2.1+7,y*2.1)*.28+vn(x*4.3,y*4.3+3)*.17;
 export const smooth=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x);};
+// See im Inneren des Kurses und Bergkette ringsum
+export const LAKE={x:120,z:-138,rx:190,rz:98,y:7};
+export function lakeE(x,z){const a=(x-LAKE.x)/LAKE.rx,b=(z-LAKE.z)/LAKE.rz;return Math.hypot(a,b)*(1+(fbm(x*.017+31,z*.017)-.5)*.75);}
+const ridge=(x,y)=>{let s=0,a=.55,f=1;for(let i=0;i<5;i++){const v=1-Math.abs(2*vn(x*f+i*7.3,y*f+i*3.1)-1);s+=a*v*v;a*=.48;f*=2.07;}return s;};
 export function height(x,z,n=nearest(x,z)) {
-  const d=n[0], r=Math.hypot(x+40,z-80);
-  const base=4+fbm(x*.0052+3,z*.0052)*30+smooth(480,1150,r)*(25+fbm(x*.0024,z*.0024+9)*75);
-  const w=smooth(14,95,d); return Y[n[1]]*(1-w)+base*w+ (d>14? (fbm(x*.05,z*.05)-.5)*1.4*smooth(14,30,d):0);
+  const d=n[0], r=Math.hypot(x+40,z-80), a=Math.atan2(z-80,x+40);
+  let base=2+fbm(x*.0052+3,z*.0052)*40+ridge(x*.0045+9,z*.0045)*10;
+  const far=smooth(560,1300,r); base+=far*(30+ridge(x*.00165+2,z*.00165+5)*330*(.72+.28*Math.sin(a*3+1)));
+  const w=smooth(14,95,d); let h=Y[n[1]]*(1-w)+base*w+ (d>14? (fbm(x*.05,z*.05)-.5)*1.4*smooth(14,30,d):0);
+  if(r<520){const e=lakeE(x,z);if(e<2.1){const k=(1-smooth(1.02,2.05,e))*smooth(14.5,33,d);h=h*(1-k)+(LAKE.y+(e-1)*(e<1?15:26))*k;}}
+  return h;
 }
 // Ideallinie: Krümmung durch wiederholtes Glätten minimieren
 { const M=400,q=new Float32Array(M),LIM=4.7; const st=N/M;

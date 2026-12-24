@@ -8,6 +8,17 @@ sky=np.zeros((1064,4096,3),'u1');env=np.zeros((512,1024,3),'f4')
 for y in range(0,2048,64):
   c=B[y:y+64].astype('f4')/255;lin=np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
   hdr=np.maximum((lin+1/64)*np.exp2(GM[y:y+64].astype('f4')/255*(mx[0] if mx else 15.9993))-1/64,0).astype('f4')
+  if 384<=y<1024: # Strommasten, Leitungen und Fotobäume entfernen: Himmel zwischen freien Spalten überblenden
+    for u0,u1 in(*(((.618,.690),) if y>=640 else ()),(.650,.978),(.440,.584),(.235,.436),(.085,.205)):
+      a,b=int(u0*4096),int(u1*4096);u=np.linspace(0,1,b-a,dtype='f4')[None,:,None];u=u*u*(3-2*u)
+      L=cv2.blur(hdr[:,a-24:a].mean(1,keepdims=True),(1,9));Q=cv2.blur(hdr[:,b:b+24].mean(1,keepdims=True),(1,9));f=np.minimum(1,np.minimum(np.arange(b-a),np.arange(b-a)[::-1])/(170 if y<640 else 45)).astype('f4')[None,:,None]
+      f=f*np.clip((np.arange(y,y+64,dtype='f4')-384)/256,0,1)[:,None,None];hdr[:,a:b]=hdr[:,a:b]*(1-f)+(L.reshape(-1,1,3)*(1-u)+Q.reshape(-1,1,3)*u)*f
+  if 384<=y<896: # Naht über der weggeblendeten Baumgruppe weich ziehen
+    a,b=int(.36*4096),int(.56*4096);g=cv2.blur(cv2.blur(hdr[:,a-320:b+320],(301,1)),(301,1))[:,320:-320];f=np.minimum(1,np.minimum(np.arange(b-a),np.arange(b-a)[::-1])/260).astype('f4')[None,:,None]*np.clip((np.arange(y,y+64,dtype='f4')-384)/256,0,1)[:,None,None]*np.clip((890-np.arange(y,y+64,dtype='f4'))/60,0,1)[:,None,None]
+    hdr[:,a:b]=hdr[:,a:b]*(1-f)+g*f
+  if y==832: ref=cv2.blur(np.concatenate([hdr[52:].mean(0,keepdims=True)]*3,1),(161,1))[:,4096:8192]
+  if 896<=y<1088: # Horizont der Fotolandschaft durch Himmel ersetzen, Sonne (Spalte .60) aussparen
+    r=np.arange(y,y+64,dtype='f4')[:,None,None];c=np.abs(np.linspace(0,1,4096,dtype='f4')-.6)[None,:,None];f=np.clip((r-896)/24,0,1)*np.clip((1088-r)/40,0,1)*np.clip((c-.03)/.04,0,1);hdr=hdr*(1-f)+ref*f
   env[y//4:y//4+16]=cv2.resize(hdr,(1024,16),interpolation=cv2.INTER_AREA)
   if y<1064:
     e=(hdr/(1+hdr))**(1/2.2);n=min(64,1064-y);sky[y:y+n]=(e*255+np.random.rand(*e.shape).astype('f4')).clip(0,255).astype('u1')[:n]
