@@ -18,7 +18,7 @@ const WEATHER={
   schnee:{over:1,sunK:.10,fog:.0034,wet:.1,snow:1,grip:.56,k:1.0,lamp:.3}};
 export const SUN=dirOf(PHI,13),SUNCOL=new THREE.Color(1,.76,.5),DISC=dirOf(PHI,8.1);
 export const ENV={night:0,lamp:0,wet:0,snow:0,grip:1,ex:1.25,sh:.42,I:6.2,envI:1.35,lum:1};
-const HZN=24,UU={uHZ:{value:Array.from({length:HZN},()=>V3(0,0,0))},uFog:{value:.0006},uSun:{value:SUN},uSunC:{value:V3(1,.76,.5)},uWet:{value:0},uSnow:{value:0},uHP:{value:Array.from({length:4},()=>new THREE.Vector4(0,-999,0,0))},uHD:{value:Array.from({length:4},()=>V3(0,0,1))},uCar:{value:Array.from({length:5},()=>new THREE.Vector4(0,-999,0,0))},uHL:{value:0}};
+const HZN=24,UU={uHZ:{value:Array.from({length:HZN},()=>V3(0,0,0))},uFog:{value:.0006},uSun:{value:SUN},uSunC:{value:V3(1,.76,.5)},uWet:{value:0},uSnow:{value:0},uHP:{value:Array.from({length:4},()=>new THREE.Vector4(0,-999,0,0))},uHD:{value:Array.from({length:4},()=>V3(0,0,1))},uCar:{value:Array.from({length:5},()=>new THREE.Vector4(0,-999,0,0))},uHL:{value:0},tTr:{value:null},uTR:{value:new THREE.Vector4(0,0,.01,0)}};
 export const HEAD=UU;
 const FOGC=`uniform vec3 uHZ[${HZN}];uniform float uFog;
 vec3 hzCol(vec3 d){float f=(atan(d.z,d.x)*.15915494+.5)*${HZN}.;int i=int(floor(f));float t=f-floor(f);return mix(uHZ[i%${HZN}],uHZ[(i+1)%${HZN}],t);}

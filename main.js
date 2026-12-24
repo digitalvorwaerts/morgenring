@@ -7,6 +7,7 @@ import {initWeather} from './wetter.js';
 import {setGrip,newCar,place,drive,aiStep,rails,bump,loc} from './car.js';
 import {makeKit} from './carkit.js';
 import * as tilt from './tilt.js';
+import {initTracks,clearTracks,track,drawTracks,trackStats} from './spuren.js';
 import * as snd from './audio.js';
 const $=i=>document.getElementById(i),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('mr_'+k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem('mr_'+k,JSON.stringify(v));}catch{}}};
@@ -35,7 +36,7 @@ const mainCars=[],vis=[],P=Array.from({length:6},(_,i)=>newCar(i,i>0));const me=
 let world,trees,sun,sunF,lastF=null,smoke,skid,ready=false;
 async function load(){
   const names=['asphalt','asphaltN','noise','grass','dirt','bark','leaf_oak','leaf_ash','leaf_aspen','leaf_pine'];
-  const files=['asphalt.jpg','asphalt_n.jpg','noise.png','grass.jpg','dirt.jpg','bark.jpg','leaf_oak.webp','leaf_ash.webp','leaf_aspen.webp','leaf_pine.webp','rock_n.jpg'];
+  const files=['asphalt.jpg','asphalt_n.jpg','noise.png','grass.jpg','dirt.jpg','bark.jpg','leaf_oak.webp','leaf_ash.webp','leaf_aspen.webp','leaf_pine.webp'];
   const [envI,sky,car,lo,tb,meta,rocks,skin,...tt]=await Promise.all([img('env.png'),tex('sky.jpg',false),glb('car_data.json'),glb('car_lo_data.json'),bin('trees_data.json'),fetch('trees.json').then(r=>r.json()),fetch('rocks.json').then(r=>r.json()),fetch('skin.json').then(r=>r.json()).then(s=>(tick(),s)),...files.map((f,i)=>tex(f,i!==1&&i!==2&&i!==10))]);
   try{await document.fonts.load('700 88px "Saira Condensed"');}catch{}
   const tx=Object.fromEntries(names.map((n,i)=>[n,tt[i]]));tx.leaf_oak.wrapS=tx.leaf_oak.wrapT=THREE.ClampToEdgeWrapping;
@@ -43,7 +44,7 @@ async function load(){
   sun=new THREE.DirectionalLight(SUNCOL,ENV.I);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);const S=36;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S*.72,bottom:-S*.72,near:10,far:380});sun.shadow.bias=-.0002;sun.shadow.normalBias=.03;sun.shadow.radius=1.8;scene.add(sun,sun.target);
   sunF=new THREE.DirectionalLight(0,1);sunF.castShadow=true;const R=310;Object.assign(sunF.shadow.camera,{left:-R,right:R,top:R*.45,bottom:-R*.45,near:10,far:1500});sunF.shadow.bias=-.0006;sunF.shadow.normalBias=.5;sunF.shadow.radius=1.4;sunF.shadow.autoUpdate=false;scene.add(sunF,sunF.target);scene.userData.sun=sun;
   tx.rocks=rocks;world=buildWorld(scene,tx);world.order=tx.order;tx.bakeFar(renderer);world.bakeCol=()=>tx.bakeCol(renderer);birdT=tx.birdT;trees=buildTrees(renderer,scene,tx,tb,meta,null,rocks);waterSetup(tx);const nd=depthMat(true);
-  buildCars(car,lo,skin);mainCars.forEach(r=>r.traverse(o=>{if(o.isMesh&&o.castShadow)o.customDepthMaterial=nd;}));particles();skids();wetter=initWeather(scene);shareAll(scene);quality();grid();mood(true);
+  buildCars(car,lo,skin);mainCars.forEach(r=>r.traverse(o=>{if(o.isMesh&&o.castShadow)o.customDepthMaterial=nd;}));particles();skids();initTracks(scene);wetter=initWeather(scene);shareAll(scene);quality();grid();mood(true);
   ready=true;$('go').disabled=false;$('go').textContent='Rennen starten';$('load').style.visibility='hidden';
 }
 // ---------- Fahrzeuge
@@ -117,8 +118,12 @@ function stepParts(dt){const A=smoke.g.attributes;smoke.L.forEach((p,i)=>{p.t+=d
 function skids(){const n=1400,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*12),3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('al',new THREE.BufferAttribute(new Float32Array(n*4),1).setUsage(THREE.DynamicDrawUsage));const ix=[];for(let i=0;i<n;i++)ix.push(i*4,i*4+1,i*4+2,i*4+2,i*4+1,i*4+3);g.setIndex(ix);
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,vertexShader:'attribute float al;varying float a;void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying float a;void main(){gl_FragColor=vec4(vec3(.012),a);}'}));m.frustumCulled=false;scene.add(m);skid={g,n,k:0,last:[null,null,null,null]};}
 function mark(w,x,y,z,yaw,a){const dx=Math.cos(yaw)*.13,dz=-Math.sin(yaw)*.13,l=skid.last[w];if(!a){skid.last[w]=null;return;}if(!l){skid.last[w]=[x,y,z,dx,dz,0];return;}if(Math.hypot(x-l[0],z-l[2])<.3)return;const P_=skid.g.attributes.position,A=skid.g.attributes.al,i=skid.k*4;P_.setXYZ(i,l[0]-l[3],l[1],l[2]-l[4]);P_.setXYZ(i+1,l[0]+l[3],l[1],l[2]+l[4]);P_.setXYZ(i+2,x-dx,y,z-dz);P_.setXYZ(i+3,x+dx,y,z+dz);A.setX(i,l[5]);A.setX(i+1,l[5]);A.setX(i+2,a);A.setX(i+3,a);P_.needsUpdate=A.needsUpdate=true;skid.k=(skid.k+1)%skid.n;skid.last[w]=[x,y,z,dx,dz,a];}
+// Spuren aller Autos im Schnee. Fährt ein Auto in späteren Runden in seiner alten Spur, entsteht keine neue.
+let trL=[];
+function snowTracks(){if(ENV.snow<.5)return;P.forEach((c,i)=>{const M=trL[i]??=new Map(),B=c.s>>2,o=M.get(B),same=o&&o[1]!==c.lap&&Math.abs(o[0]-c.lat)<(c===me?.10:.28)&&c.slip<.03;if(!same&&(!o||o[1]!==c.lap))M.set(B,[c.lat,c.lap]);const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),me_=c===me;if(Math.abs(c.vx)<.15)return;
+  (me_?[[.90,1.49],[-.90,1.49],[.92,-1.31],[-.92,-1.31]]:[[.92,-1.31],[-.92,-1.31]]).forEach(([a,b],w)=>{const x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,l=Math.abs(c.lat+a);track(i*4+w,x,c.y+.03+.05*(1-Math.min(1,l/6.5)),z,c.yaw,same?0:me_&&w<2?.8:1,me_?1.5:2.2);});});}
 function effects(c,dt){const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),v=Math.abs(c.vx),wvx=sn*c.vx+cs*c.vy,wvz=cs*c.vx-sn*c.vy;const burn=!c.off&&c.gear===1&&c.thr>.8&&v<11&&v>.4?.09:0,sl=Math.max(c.slip,burn);
-  [[.98,1.49],[-.98,1.49],[.98,-1.31],[-.98,-1.31]].forEach(([a,b],w)=>{const x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,k=w>1?sl:c.slip*.7,lt=Math.abs(c.lat+a);mark(w,x,c.y+.012+.05*(1-Math.min(1,Math.abs(c.lat)/6.5)),z,c.yaw,!c.off&&lt<6.4&&k>.015&&v>.5?Math.min(.62,.15+k*3):0);
+  [[.98,1.49],[-.98,1.49],[.98,-1.31],[-.98,-1.31]].forEach(([a,b],w)=>{const x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,k=w>1?sl:c.slip*.7,lt=Math.abs(c.lat+a);mark(w,x,c.y+.012+.05*(1-Math.min(1,Math.abs(c.lat)/6.5)),z,c.yaw,!c.off&&lt<6.4&&k>.015&&v>.5&&ENV.snow<.5?Math.min(.62,.15+k*3):0);
     if(c.off&&v>5&&Math.random()<dt*38)puff(x,c.y+.15,z,wvx*.35+(Math.random()-.5)*2,.7+Math.random(),wvz*.35+(Math.random()-.5)*2,.6,1.3,.34,DUST);
     else if(k>.05&&w>1&&Math.random()<dt*50)puff(x,c.y+.2,z,wvx*.25+(Math.random()-.5),.5+Math.random()*.6,wvz*.25+(Math.random()-.5),.55,1.5,Math.min(.4,k*2.4),WHITE);});
   if(c.scrape>.25&&v>6)for(let i=0;i<3;i++)if(Math.random()<dt*60){const q=T.pos(c.s+(Math.random()-.4)*3,(T.RAIL-.1)*c.side);sparks(q.x,c.y+.5+Math.random()*.2,q.z,wvx,wvz,1);}}
@@ -162,7 +167,7 @@ function light(){const f=v3.set(0,0,-1).applyQuaternion(cam.quaternion);f.y=0;f.
 let state='menu',paused=false,clock=0,cd=0,rt=0,msgT=0,bestKey='best',bestAll=store.get('best',0);
 const fmt=t=>{const m=Math.floor(t/60);return m+':'+(t-m*60).toFixed(3).padStart(6,'0').replace('.',',');};
 function say(t,d=1.6){$('msg').textContent=t;msgT=d;}
-function grid(){P.forEach((c,i)=>{const g=i===0?5:i-1;c.lap=-1;c.laps=[];c.best=0;c.done=0;place(c,T.LEN-11.6-g*9,g%2?-2.6:2.6);c.prog=c.s-T.LEN;c.t0=0;});cy=me.yaw;scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);}
+function grid(){clearTracks();trL=[];P.forEach((c,i)=>{const g=i===0?5:i-1;c.lap=-1;c.laps=[];c.best=0;c.done=0;place(c,T.LEN-11.6-g*9,g%2?-2.6:2.6);c.prog=c.s-T.LEN;c.t0=0;});cy=me.yaw;scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);}
 function go(){snd.start();if(tilt.supported()&&opt.ctl==='neigen'){if(tilt.alive()){tiltOn=true;tilt.center();startRace();}else openTilt();}else{tiltOn=false;startRace();}}
 // Geführte Einrichtung: jeder Tipp erledigt den nächsten Schritt, die Anzeige zeigt echte Sensordaten
 const TXT={start:['Tippe auf den Knopf und erlaube den Zugriff auf die Bewegungssensoren.','Neigen aktivieren'],again:['Freigabe erteilt. Ein Tipp noch, dann fragt der Browser nach.','Weiter'],ok:['Neigen funktioniert. Halte das Handy so, wie du fahren willst, und starte.','Losfahren'],
@@ -193,7 +198,7 @@ function sim(dt){
   if(hold){const o=cd;cd+=dt;for(let i=0;i<5;i++)if(o<1+i*.8&&cd>=1+i*.8){scene.userData.lamps[i].emissiveIntensity=16;snd.beep(420);}if(cd>5.3+GO){state='race';if(tiltOn)tilt.center();scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);snd.beep(840,.5);say('Los!',1.1);}}else rt+=dt;
   const inp=state==='end'?{steer:0,thr:0,brk:.4,hb:false}:input(dt),n=Math.max(1,Math.ceil(dt*120)),h=dt/n;
   for(let i=0;i<n;i++){if(state==='end')aiStepMe(h);else drive(me,inp,h,hold);for(let j=1;j<6;j++)aiStep(P[j],P,h,opt.lvl,hold);if(!hold){const a=rails(me);if(a>1.2){snd.hit(a);shake=Math.min(1,a*.09);const q=T.pos(me.s+1,T.RAIL*me.side);sparks(q.x,me.y+.6,q.z,Math.sin(me.yaw)*me.vx,Math.cos(me.yaw)*me.vx,Math.min(20,a*3|0));}const b=bump(me,P);if(b>.8){snd.hit(b);shake=Math.min(1,b*.1);sparks(me.hx,me.y+.5,me.hz,Math.sin(me.yaw)*me.vx,Math.cos(me.yaw)*me.vx,Math.min(14,b*2|0));}}}
-  if(!hold){P.forEach(lapCheck);const w=Math.cos(me.yaw-T.yawAt(me.s));me.wrong=w<-.4&&me.vx>5?me.wrong+dt:0;if(me.wrong>1.2)say('Falsche Richtung',.3);effects(me,dt);spray(dt);}
+  if(!hold){P.forEach(lapCheck);const w=Math.cos(me.yaw-T.yawAt(me.s));me.wrong=w<-.4&&me.vx>5?me.wrong+dt:0;if(me.wrong>1.2)say('Falsche Richtung',.3);effects(me,dt);spray(dt);snowTracks();}
 }
 const GO=.4+Math.random()*.9;
 function aiStepMe(h){if(me.tl===null||me.auto!==1){me.tl=me.lat;me.auto=1;}aiStep(me,P,h,0,false);}
@@ -204,7 +209,7 @@ let hudT=0;function hud(dt){if(state==='menu')return;if(msgT>0){msgT-=dt;if(msgT
 // ---------- Schleife
 let last=0;
 const vdir=new THREE.Vector3();
-function frame(dt,time){if(!paused)sim(dt);if(!paused||state==='menu')P.forEach((c,i)=>pose(c,vis[i],Math.min(dt,.03)));if(!paused){camera(dt,time);stepParts(dt);}light();headlights();wetter.update(cam,paused?0:dt,me,state!=='menu');if(liveCam.coordinateSystem===null||liveN&&(++liveT%liveN===0))liveStep(1);world.grass.time.value=time;WT.value=time;if(birdT)birdT.value=time;world.grass.update(cam.position,GQ);world.order(cam.position);{const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1;vdir.set(-e[8]/h,0,-e[10]/h);}trees.update(cam.position,vdir);hud(dt);snd.update(me,P,cam,state!=='menu'&&!paused);pipe.render(scene,cam,mainCars,dt,time);}
+function frame(dt,time){if(!paused)sim(dt);if(!paused||state==='menu')P.forEach((c,i)=>pose(c,vis[i],Math.min(dt,.03)));if(!paused){camera(dt,time);stepParts(dt);}light();headlights();wetter.update(cam,paused?0:dt,me,state!=='menu');if(liveCam.coordinateSystem===null||liveN&&(++liveT%liveN===0))liveStep(1);world.grass.time.value=time;WT.value=time;if(birdT)birdT.value=time;world.grass.update(cam.position,GQ);world.order(cam.position);drawTracks(renderer,cam);{const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1;vdir.set(-e[8]/h,0,-e[10]/h);}trees.update(cam.position,vdir);hud(dt);snd.update(me,P,cam,state!=='menu'&&!paused);pipe.render(scene,cam,mainCars,dt,time);}
 function loopF(t){requestAnimationFrame(loopF);if(!ready||window.__stop)return;const d=Math.min(.1,(t-last)/1000||.016);adapt((t-last)/1000);last=t;clock+=d;if(paused&&!$('pause').hidden&&clock%1>.05)return;frame(d,clock);}
-window.__game={get trees(){return trees;},mood:(a,b)=>{opt.tod=a;opt.wx=b;mood();},ENV,step:i=>{sI=i;applyStep();},get sI(){return sI;},adapt,P,me,frame,T,pipe,opt,start:startRace,key,setCam:i=>cm=i,snap:()=>{cy=me.yaw;},get state(){return state;},set state(v){state=v;},sim,renderer,scene,cam,sun,resize};
+window.__game={get tr(){return trackStats();},get trees(){return trees;},mood:(a,b)=>{opt.tod=a;opt.wx=b;mood();},ENV,step:i=>{sI=i;applyStep();},get sI(){return sI;},adapt,P,me,frame,T,pipe,opt,start:startRace,key,setCam:i=>cm=i,snap:()=>{cy=me.yaw;},get state(){return state;},set state(v){state=v;},sim,renderer,scene,cam,sun,resize};
 load().then(()=>requestAnimationFrame(loopF)).catch(e=>{console.error(e);$('intro').textContent='Ein Teil der Strecke konnte nicht geladen werden. Lade die Seite neu.';$('go').textContent='Fehler beim Laden';});
