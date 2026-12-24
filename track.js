@@ -66,6 +66,6 @@ export function height(x,z,n=nearest(x,z)) {
     const A=g(-1),B=g(1),mx=(A[0]+B[0])/2-X[i],mz=(A[1]+B[1])/2-Z[i]; const t=mx*TZ[i]-mz*TX[i]; q[a]=Math.max(-LIM,Math.min(LIM,q[a]+(t-q[a])*.9)); }
   for(let i=0;i<N;i++){const f=i/st,a=Math.floor(f),t=f-a;LINE[i]=q[a]*(1-t)+q[(a+1)%M]*t;}
   const kx=F(); for(let i=0;i<N;i++){const p=j=>{const k=mod(i+j,N);return[X[k]+TZ[k]*LINE[k],Z[k]-TX[k]*LINE[k]];};const a=p(-7),b=p(0),c=p(7);kx[i]=Math.abs(wrapA(Math.atan2(c[0]-b[0],c[1]-b[1])-Math.atan2(b[0]-a[0],b[1]-a[1])))/(7*DS);}
-  for(let i=0;i<N;i++)VT[i]=Math.min(80,Math.sqrt(14.6/Math.max(kx[i],1e-4)));
+  for(let i=0;i<N;i++)VT[i]=Math.min(80,Math.sqrt(16.8/Math.max(kx[i],1e-4)));
   for(let r=0;r<2;r++){for(let i=N-1;i>=0;i--){const n=VT[(i+1)%N];VT[i]=Math.min(VT[i],Math.sqrt(n*n+2*10.5*DS));}
     for(let i=0;i<N;i++){const p=VT[(i+N-1)%N];VT[i]=Math.min(VT[i],Math.sqrt(p*p+2*Math.min(8,330/Math.max(p,5))*DS));}} }

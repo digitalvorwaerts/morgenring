@@ -33,4 +33,4 @@ export async function step(){
 export function center(){zero=Math.max(-25,Math.min(25,raw));}
 export const degrees=()=>raw-zero;
 export function steer(dt){if(!alive()){val*=Math.exp(-dt*6);return val;}
-  const a=raw-zero,m=Math.max(0,Math.abs(a)-1.2)/26,t=Math.sign(a)*Math.min(1,m)**1.15;val+=(t-val)*(1-Math.exp(-dt*18));return val;}
+  const a=raw-zero,m=Math.max(0,Math.abs(a)-.8)/17,t=Math.sign(a)*Math.min(1,m)**1.1;val+=(t-val)*(1-Math.exp(-dt*24));return val;}
