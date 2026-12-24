@@ -18,7 +18,8 @@ const WEATHER={
   schnee:{over:1,sunK:.10,fog:.0034,wet:.1,snow:1,grip:.56,k:1.0,lamp:.3}};
 export const SUN=dirOf(PHI,13),SUNCOL=new THREE.Color(1,.76,.5),DISC=dirOf(PHI,8.1);
 export const ENV={night:0,lamp:0,wet:0,snow:0,grip:1,ex:1.25,sh:.42,I:6.2,envI:1.35,lum:1};
-const HZN=24,UU={uHZ:{value:Array.from({length:HZN},()=>V3(0,0,0))},uFog:{value:.00098},uSun:{value:SUN},uSunC:{value:V3(1,.76,.5)},uWet:{value:0},uSnow:{value:0}};
+const HZN=24,UU={uHZ:{value:Array.from({length:HZN},()=>V3(0,0,0))},uFog:{value:.00098},uSun:{value:SUN},uSunC:{value:V3(1,.76,.5)},uWet:{value:0},uSnow:{value:0},uHP:{value:Array.from({length:4},()=>new THREE.Vector4(0,-999,0,0))},uHD:{value:Array.from({length:4},()=>V3(0,0,1))},uCar:{value:Array.from({length:5},()=>new THREE.Vector4(0,-999,0,0))},uHL:{value:0}};
+export const HEAD=UU;
 const FOGC=`uniform vec3 uHZ[${HZN}];uniform float uFog;
 vec3 hzCol(vec3 d){float f=(atan(d.z,d.x)*.15915494+.5)*${HZN}.;int i=int(floor(f));float t=f-floor(f);return mix(uHZ[i%${HZN}],uHZ[(i+1)%${HZN}],t);}
 float fogAmt(vec3 w){float d=length(w),h=cameraPosition.y+w.y*.5;float k=1.+1.5*exp(-max(h-6.,0.)/8.);return 1.-exp(-pow(d*uFog*k,1.35));}`;
@@ -51,6 +52,23 @@ export function setupSky(renderer,envImg,skyTex){
   const S=THREE.ShaderChunk;
   S.fog_pars_vertex='#ifdef USE_FOG\nvarying vec3 vFogW;\n#endif';S.fog_vertex='#ifdef USE_FOG\nvFogW=mvPosition.xyz*mat3(viewMatrix);\n#endif';
   S.fog_pars_fragment='#ifdef USE_FOG\nvarying vec3 vFogW;\n'+FOGC+'\n#endif';S.fog_fragment='#ifdef USE_FOG\ngl_FragColor.rgb=mix(gl_FragColor.rgb,hzCol(vFogW),fogAmt(vFogW));\n#endif';
+  // Scheinwerfer aller nahen Autos direkt im Material: Abblendlicht mit Hell-Dunkel-Grenze, Streuung und rotem Rücklichtschein
+  S.fog_pars_fragment=S.fog_pars_fragment.replace('\n#endif',`
+uniform vec4 uHP[4],uCar[5];uniform vec3 uHD[4];uniform float uHL;
+float beam(float ax,float h){float kick=clamp(-ax-.02,0.,.22)*.20;float cut=smoothstep(.010,-.016,h+.012-kick);
+  float low=exp(-pow(max(-h-.012,0.)/.055,1.15));return cut*(exp(-ax*ax*48.)*.95*low+exp(-ax*ax*4.2)*.78*(low*.55+.45*exp(-pow(max(-h,0.)/.30,2.))))+.012*exp(-ax*ax*6.)*exp(-h*h*22.);}
+vec3 headLight(vec3 w,vec3 N,vec3 alb){vec3 o=vec3(0.);for(int i=0;i<4;i++){vec3 r=w-uHP[i].xyz;float d2=dot(r,r);if(d2>16000.)continue;vec3 f=uHD[i];float z=dot(r,f),x=r.x*f.z-r.z*f.x,y=r.y-f.y*z/max(length(f.xz),.1);
+    if(z>.25){float b=beam((x-.70)/z,y/z)+beam((x+.70)/z,y/z);if(b>.0004){float sh=1.;
+        for(int j=0;j<5;j++){vec3 c=uCar[j].xyz-uHP[i].xyz;float cz=dot(c,f);if(cz<3.2||cz>z-2.3||abs(c.y)>4.)continue;float cx=c.x*f.z-c.z*f.x,k=(cz-2.)/z;float px=x*k,py=y*k;float e=.10+.02*cz;sh*=1.-smoothstep(1.05+e,1.05-e,abs(px-cx))*smoothstep(.62+e,.62-e,py)*.93;}
+        vec3 l=-r/sqrt(d2);float n=dot(N,l);float nl=max(n,0.)*.75+.25*smoothstep(-.02,.10,n);
+        o+=alb*vec3(1.,.95,.86)*b*sh*nl/(1.+z*z*.0042)*smoothstep(.25,2.2,z);}}
+    else{float q=-z-4.05;if(q>0.){vec3 v=vec3(x-clamp(x,-.8,.8),r.y,q);o+=alb*vec3(1.,.03,.015)*uHP[i].w*(.35+.65*max(N.y,0.))*.011/(.30+dot(v,v)*1.5)*smoothstep(0.,.5,q);}}}
+  o*=uHL;return o/(1.+max(o.r,o.g)*3.6);}
+#endif`);
+  S.lights_fragment_end+=`
+#if defined(USE_FOG) && defined(RE_Direct)
+  if(uHL>0.)reflectedLight.directDiffuse+=headLight(vFogW+cameraPosition,inverseTransformDirection(geometryNormal,viewMatrix),material.diffuseColor);
+#endif`;
   setupCascades();
   skyTex.colorSpace=THREE.NoColorSpace;skyTex.generateMipmaps=false;skyTex.minFilter=THREE.LinearFilter;skyTex.wrapS=THREE.RepeatWrapping;
   const small=matchMedia('(pointer:coarse)').matches,o={type:THREE.HalfFloatType,depthBuffer:false,wrapS:THREE.RepeatWrapping},big=new THREE.WebGLRenderTarget(small?2560:4096,small?665:1064,o),eq=new THREE.WebGLRenderTarget(1024,512,{...o,mapping:THREE.EquirectangularReflectionMapping});eq.texture.mapping=THREE.EquirectangularReflectionMapping;
