@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Morgenring</title>
+<meta name="claude:search" content="Morgenring ist ein fotorealistisches 3D-Autorennspiel im Browser. Man fährt einen Sportwagen bei Sonnenaufgang auf einem 3,5 km langen Rundkurs gegen fünf Gegner, wählt Lackfarbe, Rundenzahl und Schwierigkeit und fährt mit Tastatur, Gamepad oder Touch. Racing game, car simulator, WebGL.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--red:#c4122b;--ink:#fff}
+*{box-sizing:border-box;margin:0;min-width:0}
+html,body{height:100%;overflow:hidden;background:#221d18;color:var(--ink);font:400 16px/1.5 Saira,system-ui,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="c" aria-label="3D-Rennszene"></canvas>
+<style>
+#menu{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:max(24px,env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));background:linear-gradient(to top,rgba(14,10,7,.9),rgba(14,10,7,.62) 30%,transparent 62%)}
+#menu h1{font:700 clamp(44px,6vw,76px)/.95 "Saira Condensed",sans-serif;text-shadow:0 2px 30px rgba(0,0,0,.35)}
+#menu p{color:#eee6dc;margin:4px 0 14px}
+#opts{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:flex-end}
+fieldset{border:0;padding:0}legend{padding:0;margin-bottom:6px;color:#e4dbd0;font-size:14px}
+.seg{display:flex;gap:2px}.seg button{padding:0 16px;background:rgba(255,255,255,.14);font-weight:500}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button:hover{background:rgba(255,255,255,.26)}.seg button[aria-pressed=true]{background:#fff;color:#17120e}
+.sw{display:flex;gap:8px}.sw button{width:44px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}.sw button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #17120e,0 0 0 3px #fff}
+.go{background:var(--red);font:600 21px/1 "Saira Condensed",sans-serif;padding:0 34px;min-height:54px;border-radius:6px}.go:hover{background:#df1c38}.go:disabled{background:#574a42;cursor:progress}
+#menu #keys{margin:14px 0 0;font-size:14px;color:#d9cfc3}#keys b{color:#fff;font-weight:600}
+#menu #cred{font-size:13px;color:#b9ada0;margin:2px 0 0}#cred a{color:inherit}
+#load{height:4px;background:rgba(255,255,255,.18);margin-top:16px;border-radius:2px;overflow:hidden}#load i{display:block;height:100%;width:0;background:#fff;transition:width .2s}
+@media(max-width:640px){#opts{gap:8px 18px}.seg button{padding:0 12px}#menu #keys{display:none}}
+</style>
+<main id="menu"><h1>Morgenring</h1><p id="intro">Fünf Gegner, ein Rundkurs, tief stehende Sonne. Du startest von Platz sechs.</p>
+<div id="opts">
+<fieldset><legend>Lack</legend><div class="sw" id="col"></div></fieldset>
+<fieldset><legend>Runden</legend><div class="seg" id="laps"></div></fieldset>
+<fieldset><legend>Gegner</legend><div class="seg" id="lvl"></div></fieldset>
+<fieldset id="ctlf" hidden><legend>Lenkung</legend><div class="seg" id="ctl"></div></fieldset>
+<fieldset><legend>Grafik</legend><div class="seg" id="qual"></div></fieldset>
+<button class="go" id="go" disabled>Strecke lädt</button></div>
+<p id="hint" role="status"></p><div id="load"><i></i></div>
+<p id="keys"><b>Pfeile</b> oder <b>WASD</b> fahren, <b>Leertaste</b> Handbremse, <b>C</b> Kamera, <b>R</b> zurücksetzen, <b>P</b> Pause, <b>M</b> Ton. Gamepad geht auch.</p>
+<p id="cred">Fahrzeugmodell „Car Concept“: Eric Chadwick, DGG (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Logos entfernt, vereinfacht, Anbauteile ergänzt). Himmel: Poly Haven. Bäume: ez-tree. 3D: three.js.</p></main>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;font-family:"Saira Condensed",sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+#hud>*{position:absolute}
+#pos{left:max(24px,env(safe-area-inset-left));top:18px;font:700 60px/1 "Saira Condensed",sans-serif}#pos small{font-size:26px;font-weight:600;opacity:.85}
+#lapn{left:max(26px,env(safe-area-inset-left));top:82px;font-size:22px;font-weight:600}
+#times{right:max(24px,env(safe-area-inset-right));top:20px;text-align:right;font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}#times b{display:block;font-size:38px;font-weight:700;line-height:1.05}
+#map{left:18px;bottom:18px;width:clamp(110px,17vw,190px);aspect-ratio:1.2}
+#spd{right:max(24px,env(safe-area-inset-right));bottom:18px;width:236px;text-align:right}
+#kmh{font-size:84px;font-weight:700;line-height:.85;font-variant-numeric:tabular-nums}#unit{font-size:20px;font-weight:600;opacity:.9}
+#gear{position:absolute;left:0;bottom:22px;font-size:54px;font-weight:700;line-height:1}
+#rpm{height:9px;margin-top:10px;background:rgba(0,0,0,.42);border-radius:2px;overflow:hidden}#rpm i{display:block;height:100%;width:100%;transform-origin:0 0;background:linear-gradient(90deg,#fff 70%,#ff4a3a 88%)}
+#msg{left:0;right:0;top:25%;text-align:center;font-size:clamp(34px,6vw,62px);font-weight:700}
+#touch{position:fixed;inset:auto 0 0;display:flex;justify-content:space-between;padding:0 max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));pointer-events:none}
+#touch div{display:flex;gap:12px}#touch button{pointer-events:auto;width:76px;height:76px;border-radius:50%;background:rgba(20,15,10,.42);border:2px solid rgba(255,255,255,.55);font:600 17px "Saira Condensed",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#touch button.on{background:rgba(255,255,255,.4)}
+@media(pointer:coarse){#menu #keys{display:none}}#menu #hint{margin:10px 0 0;color:#fff}#menu #hint:empty{display:none}
+#pz{display:none;position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);padding:0 18px;border-radius:22px;background:rgba(20,15,10,.45);border:1px solid rgba(255,255,255,.5);font:600 16px "Saira Condensed",sans-serif}body.t.run #pz{display:block}
+#gauge{display:none!important}body.tilt #gauge{display:block!important;position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 8px);width:112px;height:8px;margin-left:-56px;border-radius:4px;background:rgba(0,0,0,.45);box-shadow:0 0 0 1px rgba(255,255,255,.4)}#needle{position:absolute;left:50%;top:-4px;width:8px;height:16px;margin-left:-4px;border-radius:3px;background:#fff}
+body.tilt #touch #pad{display:none}#touch #pad{pointer-events:auto;touch-action:none;width:190px;height:96px;border-radius:48px;background:rgba(20,15,10,.42);border:2px solid rgba(255,255,255,.55);align-items:center;justify-content:center}#knob{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.75)}
+#touch #ped{align-items:flex-end}#tg{position:relative;height:14px;width:240px;margin:20px auto 12px;border-radius:7px;background:#3a3029}#tn{position:absolute;left:50%;top:-6px;width:12px;height:26px;margin-left:-6px;border-radius:4px;background:#fff}#ts{font-size:13px;color:#cbbfb2;margin-bottom:18px}
+@media(max-height:480px){.dlg section{padding:16px 22px}.dlg h2{font-size:28px;margin-bottom:6px}#tg{margin:12px auto 8px}#ts{margin-bottom:10px}}body.tilt #ped{display:contents}body.tilt #touch #ped button{width:112px;height:112px;font-size:21px}
+@media(max-height:480px){body.t #map{top:74px!important;width:92px!important}#pos{font-size:40px!important}#lapn{top:52px!important;font-size:17px!important}#menu h1{font-size:36px}#menu #cred{font-size:12px}#menu p{margin:2px 0 8px}#opts{gap:8px 18px}#menu{justify-content:flex-start;background:linear-gradient(to top,rgba(14,10,7,.9),rgba(14,10,7,.55))}}
+body.t #map{bottom:auto;top:116px;left:max(14px,env(safe-area-inset-left));width:110px}body.t #spd{bottom:112px;transform:scale(.7);transform-origin:100% 100%}
+.dlg{position:fixed;inset:0;display:grid;place-items:center;background:rgba(14,10,7,.6);overflow:auto;padding:20px}
+.dlg section{width:min(500px,100%);background:#1b1612;padding:28px 30px;border-radius:8px}.dlg h2{font:700 44px/1.05 "Saira Condensed",sans-serif;margin-bottom:12px}
+.dlg ol{list-style:none;padding:0;margin:0 0 20px;font-variant-numeric:tabular-nums}.dlg li{display:flex;gap:14px;padding:7px 0;border-bottom:1px solid #3a3029}.dlg li span:nth-child(2){flex:1}.dlg li.me{font-weight:600;color:#ff8b8b}
+.row{display:flex;gap:10px;flex-wrap:wrap}.alt{padding:0 22px;border-radius:6px;background:#3a3029;font-weight:500}
+@media(max-width:640px){#pos{font-size:44px}#lapn{top:64px;font-size:18px}#times b{font-size:28px}#times{font-size:15px}}
+</style>
+<div id="hud" hidden><div id="pos"></div><div id="lapn"></div><div id="times"><b id="now">0:00,000</b><span id="last"></span></div><canvas id="map"></canvas>
+<div id="spd"><span id="gear">N</span><div id="kmh">0</div><div id="unit">km/h</div><div id="rpm"><i></i></div></div><div id="msg" role="status"></div></div>
+<button id="pz" aria-label="Pause">Pause</button>
+<div id="touch" hidden><div id="pad" aria-label="Lenken: seitlich ziehen"><i id="knob"></i></div><div id="gauge"><i id="needle"></i></div><div id="ped"><button data-k="b">Bremse</button><button data-k="g">Gas</button></div></div>
+<div class="dlg" id="tilt" hidden><section><h2>Neigen einrichten</h2><p id="tt"></p><div id="tg"><i id="tn"></i></div><p id="ts"></p><div class="row"><button class="go" id="tgo">Neigen aktivieren</button><button class="alt" id="tth">Mit Daumen lenken</button><button class="alt" id="tx">Zurück</button></div></section></div>
+<div class="dlg" id="pause" hidden><section><h2>Pause</h2><div class="row"><button class="go" id="resume">Weiterfahren</button><button class="alt" id="ctr" hidden>Mittelstellung setzen</button><button class="alt" id="cam2">Kamera wechseln</button><button class="alt" id="quit">Zum Menü</button></div></section></div>
+<div class="dlg" id="res" hidden><section><h2 id="rh"></h2><p id="rb" style="margin-bottom:10px"></p><ol id="rl"></ol><div class="row"><button class="go" id="again">Nochmal fahren</button><button class="alt" id="back">Zum Menü</button></div></section></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module" src="./main.js"></script>
+</body></html>
