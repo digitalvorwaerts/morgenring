@@ -151,7 +151,7 @@ export class Pipeline {
     this.fin=mk({c:{value:null},b:{value:null},sh:{value:null},shk:{value:0},t:{value:0},ex:{value:1.25},px:{value:new THREE.Vector2()}},`varying vec2 u;uniform sampler2D c,b,sh;uniform float t,ex,shk;uniform vec2 px;
       vec3 aces(vec3 v){v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.);}
       void main(){vec2 q=u-.5;vec3 a=texture2D(c,u).rgb;vec3 n=(texture2D(c,u+vec2(px.x,0.)).rgb+texture2D(c,u-vec2(px.x,0.)).rgb+texture2D(c,u+vec2(0.,px.y)).rgb+texture2D(c,u-vec2(0.,px.y)).rgb)*.25;
-        a=max(a+clamp((a-n)*.28,-.15,.15),0.);a=mix(a,texture2D(b,u).rgb,.075);{vec3 q=vec3(0.);for(int i=0;i<2;i++)for(int j=0;j<2;j++)q+=texture2D(sh,u+px*6.*(vec2(float(i),float(j))-.5)).rgb;a+=q*.25*shk*vec3(1.,.86,.66);}
+        a=max(a+clamp((a-n)*.28,-.15,.15),0.);a=mix(a,texture2D(b,u).rgb,.075);{if(shk>0.){vec3 q=vec3(0.);for(int i=0;i<2;i++)for(int j=0;j<2;j++)q+=texture2D(sh,u+px*6.*(vec2(float(i),float(j))-.5)).rgb;a+=q*.25*shk*vec3(1.,.86,.66);}}
         a*=ex*(1.-dot(q,q)*.55);a=aces(a);float l=dot(a,vec3(.2126,.7152,.0722));a=mix(vec3(l),a,1.06);
         a=mix(a*12.92,1.055*pow(max(a,1e-5),vec3(1./2.4))-.055,step(.0031308,a));
         float g=fract(sin(dot(gl_FragCoord.xy+fract(t)*91.7,vec2(12.9898,78.233)))*43758.5453)-.5;gl_FragColor=vec4(a+g*.022,1.);}`);
@@ -159,7 +159,7 @@ export class Pipeline {
   }
   size(w,h,samples){ for(const k of ['a','m','m2','at','bt','st'])this[k]?.dispose();this.lv?.forEach(t=>t.dispose());this.uv?.forEach(t=>t.dispose());
     const o={type:THREE.HalfFloatType,depthBuffer:false};this.a=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples});this.a.depthTexture=new THREE.DepthTexture(w,h);
-    this.m=new THREE.WebGLRenderTarget(w,h,o);this.m2=new THREE.WebGLRenderTarget(w,h,o);this.at=new THREE.WebGLRenderTarget(w>>1,h>>1,{...o,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});this.bt=new THREE.WebGLRenderTarget(w>>1,h>>1,{...o,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});this.st=new THREE.WebGLRenderTarget(w>>2,h>>2,o);this.lv=[];this.uv=[];for(let i=0;i<6;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);this.lv.push(new THREE.WebGLRenderTarget(w,h,o));this.uv.push(new THREE.WebGLRenderTarget(w,h,o));} }
+    this.m=new THREE.WebGLRenderTarget(w,h,o);this.m2=new THREE.WebGLRenderTarget(w,h,o);this.at=new THREE.WebGLRenderTarget(w>>1,h>>1,{...o,format:THREE.RGFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});this.bt=new THREE.WebGLRenderTarget(w>>1,h>>1,{...o,format:THREE.RGFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});this.st=new THREE.WebGLRenderTarget(w>>2,h>>2,o);this.lv=[];this.uv=[];for(let i=0;i<6;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);this.lv.push(new THREE.WebGLRenderTarget(w,h,o));this.uv.push(new THREE.WebGLRenderTarget(w,h,o));} }
   pass(m,t){this.quad.material=m;this.r.setRenderTarget(t);this.r.render(this.sc,this.cam);}
   render(scene,cam,cars,dt,time){
     const r=this.r;r.setRenderTarget(this.a);r.render(scene,cam);
@@ -168,7 +168,7 @@ export class Pipeline {
     const F=this.fin.uniforms;F.shk.value=0;F.ex.value=ENV.ex;
     if(this.fx){const ip=cam.projectionMatrixInverse,z=this.a.depthTexture,w=this.a.width,h=this.a.height;let U=this.ao.uniforms;U.z.value=z;U.ip.value.copy(ip);U.px.value.set(1/w,1/h);U.pr.value=cam.projectionMatrix.elements[5]*.5;this.pass(this.ao,this.at);this.bl.uniforms.a.value=this.at.texture;this.bl.uniforms.px.value.set(1/this.at.width,1/this.at.height);this.pass(this.bl,this.bt);
       U=this.ap.uniforms;U.k.value=ENV.aoK??.92;U.c.value=src;U.a.value=this.bt.texture;U.z.value=z;U.ip.value.copy(ip);U.px.value.set(2/w,2/h);this.pass(this.ap,this.m2);src=this.m2.texture;
-      const v=new THREE.Vector4(DISC.x,DISC.y,DISC.z,0).applyMatrix4(VP);U=this.sh.uniforms;const on=v.w>0?Math.max(0,1-Math.max(Math.abs(v.x/v.w),Math.abs(v.y/v.w))/1.9):0;U.s.value.set(v.x/v.w*.5+.5,v.y/v.w*.5+.5,on);U.as.value=w/h;U.c.value=src;U.z.value=z;this.pass(this.sh,this.st);F.sh.value=this.st.texture;F.shk.value=ENV.sh;}
+      const v=new THREE.Vector4(DISC.x,DISC.y,DISC.z,0).applyMatrix4(VP);U=this.sh.uniforms;const on=v.w>0?Math.max(0,1-Math.max(Math.abs(v.x/v.w),Math.abs(v.y/v.w))/1.9):0;U.s.value.set(v.x/v.w*.5+.5,v.y/v.w*.5+.5,on);U.as.value=w/h;U.c.value=src;U.z.value=z;if(on>0&&ENV.sh>0){this.pass(this.sh,this.st);F.sh.value=this.st.texture;F.shk.value=ENV.sh;}}
     if(this.blur){const U=this.mb.uniforms;U.c.value=src;U.z.value=this.a.depthTexture;U.iv.value.copy(VP).invert();if(this.first){this.pv.copy(VP);this.pc.copy(c);}
       U.pv.value.copy(this.pv);U.dc.value.copy(c).sub(this.pc);U.k.value=this.first?0:Math.min(1.1,.42*(1/60)/Math.max(dt,.004));U.fr.value=(time*60%8)|0;
       const T=new THREE.Matrix4(),R=new THREE.Matrix4();for(let i=0;i<6;i++){const o=cars[i];if(!o){this.boxI[i].makeScale(0,0,0).setPosition(99,99,99);continue;}

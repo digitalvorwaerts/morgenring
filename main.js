@@ -34,7 +34,7 @@ const glb=async u=>{const b=await bin(u);return(await new GLTFLoader().parseAsyn
 const mainCars=[],vis=[],P=Array.from({length:6},(_,i)=>newCar(i,i>0));const me=P[0];
 let world,trees,sun,sunF,lastF=null,smoke,skid,ready=false;
 async function load(){
-  const names=['asphalt','asphaltN','noise','grass','dirt','bark','leaf_oak','leaf_ash','leaf_aspen','leaf_pine','rockN'];
+  const names=['asphalt','asphaltN','noise','grass','dirt','bark','leaf_oak','leaf_ash','leaf_aspen','leaf_pine'];
   const files=['asphalt.jpg','asphalt_n.jpg','noise.png','grass.jpg','dirt.jpg','bark.jpg','leaf_oak.webp','leaf_ash.webp','leaf_aspen.webp','leaf_pine.webp','rock_n.jpg'];
   const [envI,sky,car,lo,tb,meta,rocks,skin,...tt]=await Promise.all([img('env.png'),tex('sky.jpg',false),glb('car_data.json'),glb('car_lo_data.json'),bin('trees_data.json'),fetch('trees.json').then(r=>r.json()),fetch('rocks.json').then(r=>r.json()),fetch('skin.json').then(r=>r.json()).then(s=>(tick(),s)),...files.map((f,i)=>tex(f,i!==1&&i!==2&&i!==10))]);
   try{await document.fonts.load('700 88px "Saira Condensed"');}catch{}
@@ -42,7 +42,7 @@ async function load(){
   scene.add(setupSky(renderer,envI,sky));scene.environment=applySky(opt.tod,opt.wx);scene.environmentIntensity=ENV.envI;
   sun=new THREE.DirectionalLight(SUNCOL,ENV.I);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);const S=36;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S*.72,bottom:-S*.72,near:10,far:380});sun.shadow.bias=-.0002;sun.shadow.normalBias=.03;sun.shadow.radius=1.8;scene.add(sun,sun.target);
   sunF=new THREE.DirectionalLight(0,1);sunF.castShadow=true;const R=310;Object.assign(sunF.shadow.camera,{left:-R,right:R,top:R*.45,bottom:-R*.45,near:10,far:1500});sunF.shadow.bias=-.0006;sunF.shadow.normalBias=.5;sunF.shadow.radius=1.4;sunF.shadow.autoUpdate=false;scene.add(sunF,sunF.target);scene.userData.sun=sun;
-  tx.rocks=rocks;world=buildWorld(scene,tx);birdT=tx.birdT;trees=buildTrees(renderer,scene,tx,tb,meta,null,rocks);waterSetup(tx);const nd=depthMat(true);
+  tx.rocks=rocks;world=buildWorld(scene,tx);world.order=tx.order;tx.bakeFar(renderer);world.bakeCol=()=>tx.bakeCol(renderer);birdT=tx.birdT;trees=buildTrees(renderer,scene,tx,tb,meta,null,rocks);waterSetup(tx);const nd=depthMat(true);
   buildCars(car,lo,skin);mainCars.forEach(r=>r.traverse(o=>{if(o.isMesh&&o.castShadow)o.customDepthMaterial=nd;}));particles();skids();wetter=initWeather(scene);shareAll(scene);quality();grid();mood(true);
   ready=true;$('go').disabled=false;$('go').textContent='Rennen starten';$('load').style.visibility='hidden';
 }
@@ -96,7 +96,7 @@ let wetter,birdT;const WT={value:0};
 function waterSetup(tx){const a=live(world.water.material,'direct'),o=a.onBeforeCompile;a.envMapIntensity=1.15;a.onBeforeCompile=s=>{o(s);s.uniforms.tN={value:tx.noise};s.uniforms.wt=WT;s.vertexShader='varying vec3 vWp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWp=position;');
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;uniform sampler2D tN;uniform float wt;').replace('#include <normal_fragment_maps>',`{vec2 p=vWp.xz;vec4 a=texture2D(tN,p*.021+vec2(wt*.0045,wt*.003)),b=texture2D(tN,p*.057-vec2(wt*.006,-wt*.0075)),c=texture2D(tN,p*.21+vec2(wt*.02,wt*.013));float k=smoothstep(420.,30.,length(vViewPosition));vec2 g=(vec2(a.r-a.g,a.g-a.b)*.035+vec2(b.g-b.r,b.b-b.g)*.04+vec2(c.r-c.b,c.g-c.r)*.035*k);normal=normalize((viewMatrix*vec4(-g.x,1.,-g.y,0.)).xyz);}`);};a.customProgramCacheKey=()=>'wasser';}
 function mood(first){if(!world&&!first)return;if(!first){scene.environment=applySky(opt.tod,opt.wx);scene.environmentIntensity=ENV.envI;}
-  sun.color.copy(SUNCOL);sun.intensity=ENV.I;sun.shadow.intensity=1;if(!first)trees.relight();lastF=null;setGrip(ENV.grip);wetter.set(ENV);snd.rain(ENV.wx==='regen'?1:0);
+  sun.color.copy(SUNCOL);sun.intensity=ENV.I;sun.shadow.intensity=1;world.bakeCol();if(!first)trees.relight();lastF=null;setGrip(ENV.grip);wetter.set(ENV);snd.rain(ENV.wx==='regen'?1:0);
   // Kontaktschatten: bei Sonne nur knapp unter dem Wagen, bei bedecktem Himmel weich und breit
   {const s=Math.min(1,ENV.I/(ENV.night===1?.62:3));vis.forEach(v=>{v.ao.scale.set(1-.27*s,1,1-.20*s);v.ao.position.z=-.2+.04*s;v.ao.material.opacity=.74-.42*s;});ENV.aoK=.92-.42*s;}
   HEAD.uHL.value=ENV.lamp*(ENV.night===1?(ENV.snow?2.2:9):ENV.snow?.7:3.2);if(smoke)smoke.m.uniforms.lum.value=Math.min(1,.05+ENV.lum*.95);
@@ -125,18 +125,18 @@ function effects(c,dt){const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),v=Math.abs(c.
 function sparks(x,y,z,vx,vz,n){for(let i=0;i<n;i++)puff(x,y,z,vx*.6+(Math.random()-.5)*5,1+Math.random()*3,vz*.6+(Math.random()-.5)*5,.05,.3+Math.random()*.4,1,SPARK,true);}
 // ---------- Qualität
 // Stufenleiter: [Megapixel, MSAA, Schatten, Gras, Sichtweite, nahe Bäume, Effekte, Spiegelung alle n Bilder]
-const STEP=[[2.3,4,4096,1,95,72,1,2],[1.7,4,3072,.85,88,64,1,2],[1.3,2,2048,.65,76,56,1,3],[1.0,2,2048,.5,64,48,1,4],[.78,2,1536,.35,52,40,0,6],[.58,0,1024,.25,42,32,0,0],[.4,0,1024,.15,36,24,0,0]];
+const STEP=[[2.3,4,4096,1,95,84,1,2],[1.7,4,3072,.85,88,78,1,2],[1.3,2,2048,.65,76,72,1,3],[1.0,2,2048,.5,64,64,1,4],[.78,2,1536,.35,52,54,0,6],[.58,0,1024,.25,42,44,0,0],[.4,0,1024,.15,36,36,0,0]];
 const START={hoch:0,auto:matchMedia('(pointer:coarse)').matches?3:1,mittel:2,niedrig:4};let W0=0,H0=0,sI=1,liveN=2,GQ=1,capped=0;
-function quality(){sI=Math.max(START[opt.qual]??1,Math.min(6,store.get('step_'+opt.qual,0)));capped=0;fr.length=0;applyStep();}
+function quality(){sI=Math.max(START[opt.qual]??1,Math.min(6,store.get('step2_'+opt.qual,0)));capped=0;fr.length=0;applyStep();}
 function shadowSize(l,x,y){if(l.shadow.mapSize.x===x)return;l.shadow.mapSize.set(x,y);l.shadow.map?.dispose();l.shadow.map=null;lastF=null;}
-function applyStep(){const q=STEP[sI];if(!sun)return;shadowSize(sun,q[2],q[2]);shadowSize(sunF,Math.min(3072,q[2]),Math.min(3072,q[2])/2);sunF.shadow.normalBias=.55*Math.pow(3072/Math.min(3072,q[2]),1.4);sunF.shadow.bias=-.0006*3072/Math.min(3072,q[2]);GQ=q[3];DETAIL.value=q[4];trees.setNear(q[5]);pipe.fx=!!q[6];liveN=q[7];resize();}
+function applyStep(){const q=STEP[sI];if(!sun)return;shadowSize(sun,q[2],q[2]);shadowSize(sunF,Math.min(3072,q[2]),Math.min(3072,q[2])/2);sunF.shadow.normalBias=.55*Math.pow(3072/Math.min(3072,q[2]),1.4);sunF.shadow.bias=-.0006*3072/Math.min(3072,q[2]);GQ=q[3];DETAIL.value=q[4];trees.setNear(q[5],q[1]);pipe.fx=!!q[6];liveN=q[7];resize();}
 function resize(){W0=innerWidth;H0=innerHeight;const q=STEP[sI],pr=Math.min(devicePixelRatio||1,1.5,Math.sqrt(q[0]*1e6/Math.max(1,W0*H0)));renderer.setPixelRatio(1);renderer.setSize(Math.max(2,W0*pr|0),Math.max(2,H0*pr|0),false);pipe.size(renderer.domElement.width,renderer.domElement.height,q[1]);cam.aspect=W0/H0;if(smoke)smoke.m.uniforms.h.value=renderer.domElement.height;pipe.first=true;}
 addEventListener('resize',resize);
 // Hält mindestens 30 Bilder/s: misst die typische Bildzeit und wechselt bei Bedarf die Stufe, in jeder Einstellung
 const fr=[];let wait=0,good=0;
 function adapt(dt){if(document.hidden||paused||dt>1){fr.length=0;return;}if(wait>0){wait-=dt;return;}fr.push(dt);let s=0;for(const x of fr)s+=x;if(s<.9||fr.length<8)return;const a=[...fr].sort((x,y)=>x-y),med=a[a.length>>1],p80=a[a.length*.8|0];fr.length=0;
-  const slow=Math.max(med,p80*.85);if(slow>1/39&&sI<6){sI=Math.min(6,sI+(slow>1/18?3:slow>1/27?2:1));capped=sI;good=0;wait=.5;applyStep();store.set('step_'+opt.qual,sI);}
-  else if(slow<1/56&&state==='race'&&sI>(START[opt.qual]??1)&&sI>capped){if(++good>14){good=0;sI--;wait=.5;applyStep();store.set('step_'+opt.qual,sI);}}else good=0;}
+  const slow=Math.max(med,p80*.85);if(slow>1/39&&sI<6){sI=Math.min(6,sI+(slow>1/18?3:slow>1/27?2:1));capped=sI;good=0;wait=.5;applyStep();store.set('step2_'+opt.qual,sI);}
+  else if(slow<1/56&&state==='race'&&sI>(START[opt.qual]??1)&&sI>capped){if(++good>14){good=0;sI--;wait=.5;applyStep();store.set('step2_'+opt.qual,sI);}}else good=0;}
 // ---------- Eingaben
 const key={},tch={};addEventListener('keydown',e=>{if(/^(Arrow|Space)/.test(e.code)&&state!=='menu')e.preventDefault();if(e.repeat)return;key[e.code]=1;
   if(e.code==='KeyC')nextCam();if(e.code==='KeyR'&&state==='race')reset();if((e.code==='KeyP'||e.code==='Escape')&&(state==='race'||state==='grid'))setPause(!paused);if(e.code==='KeyM')say(snd.mute()?'Ton an':'Ton aus',1);});
@@ -204,7 +204,7 @@ let hudT=0;function hud(dt){if(state==='menu')return;if(msgT>0){msgT-=dt;if(msgT
 // ---------- Schleife
 let last=0;
 const vdir=new THREE.Vector3();
-function frame(dt,time){if(!paused)sim(dt);if(!paused||state==='menu')P.forEach((c,i)=>pose(c,vis[i],Math.min(dt,.03)));if(!paused){camera(dt,time);stepParts(dt);}light();headlights();wetter.update(cam,paused?0:dt,me,state!=='menu');if(liveCam.coordinateSystem===null||liveN&&(++liveT%liveN===0))liveStep(1);world.grass.time.value=time;WT.value=time;if(birdT)birdT.value=time;world.grass.update(cam.position,GQ);{const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1;vdir.set(-e[8]/h,0,-e[10]/h);}trees.update(cam.position,vdir);hud(dt);snd.update(me,P,cam,state!=='menu'&&!paused);pipe.render(scene,cam,mainCars,dt,time);}
+function frame(dt,time){if(!paused)sim(dt);if(!paused||state==='menu')P.forEach((c,i)=>pose(c,vis[i],Math.min(dt,.03)));if(!paused){camera(dt,time);stepParts(dt);}light();headlights();wetter.update(cam,paused?0:dt,me,state!=='menu');if(liveCam.coordinateSystem===null||liveN&&(++liveT%liveN===0))liveStep(1);world.grass.time.value=time;WT.value=time;if(birdT)birdT.value=time;world.grass.update(cam.position,GQ);world.order(cam.position);{const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1;vdir.set(-e[8]/h,0,-e[10]/h);}trees.update(cam.position,vdir);hud(dt);snd.update(me,P,cam,state!=='menu'&&!paused);pipe.render(scene,cam,mainCars,dt,time);}
 function loopF(t){requestAnimationFrame(loopF);if(!ready||window.__stop)return;const d=Math.min(.1,(t-last)/1000||.016);adapt((t-last)/1000);last=t;clock+=d;if(paused&&!$('pause').hidden&&clock%1>.05)return;frame(d,clock);}
-window.__game={mood:(a,b)=>{opt.tod=a;opt.wx=b;mood();},ENV,step:i=>{sI=i;applyStep();},get sI(){return sI;},adapt,P,me,frame,T,pipe,opt,start:startRace,key,setCam:i=>cm=i,snap:()=>{cy=me.yaw;},get state(){return state;},set state(v){state=v;},sim,renderer,scene,cam,sun,resize};
+window.__game={get trees(){return trees;},mood:(a,b)=>{opt.tod=a;opt.wx=b;mood();},ENV,step:i=>{sI=i;applyStep();},get sI(){return sI;},adapt,P,me,frame,T,pipe,opt,start:startRace,key,setCam:i=>cm=i,snap:()=>{cy=me.yaw;},get state(){return state;},set state(v){state=v;},sim,renderer,scene,cam,sun,resize};
 load().then(()=>requestAnimationFrame(loopF)).catch(e=>{console.error(e);$('intro').textContent='Ein Teil der Strecke konnte nicht geladen werden. Lade die Seite neu.';$('go').textContent='Fehler beim Laden';});
