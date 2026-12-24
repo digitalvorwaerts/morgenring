@@ -4,7 +4,8 @@ const G=9.81,M=1320,IZ=1900,A=1.49,B=1.31,LB=A+B,clamp=(x,a,b)=>Math.min(b,Math.
 export const TOP=[72,112,152,194,240,286,335];
 export function newCar(i,ai){return{i,ai,x:0,y:0,z:0,yaw:0,vx:0,vy:0,r:0,s:0,lat:0,lap:0,prog:0,steer:0,spin:0,gear:1,rpm:1000,thr:0,brk:0,pitch:0,roll:0,pv:0,rv:0,ax:0,ay:0,slip:0,off:0,shift:0,best:0,laps:[],t0:0,done:0,bias:0,bv:0,tl:null,hit:0,scrape:0,wrong:0};}
 export function place(c,s,lat){const q=T.pos(s,lat);Object.assign(c,{x:q.x,y:q.y,z:q.z,yaw:q.yaw,vx:0,vy:0,r:0,s:T.mod(s,T.LEN),lat,steer:0,bias:0,bv:0,tl:lat,gear:1,rpm:1000,pitch:0,roll:0,ax:0,ay:0,slip:0});}
-const mu=c=>{const l=Math.abs(c.lat);return l<6.6?1.86:l<7.7?1.66:.86;};
+let GRIP=1;export const setGrip=g=>{GRIP=g;};
+const mu=c=>{const l=Math.abs(c.lat);return GRIP*(l<6.6?1.86:l<7.7?1.66:.86);};
 function gears(c,dt){const v=Math.abs(c.vx)*3.6;c.shift=Math.max(0,c.shift-dt);if(c.shift<=0){const r=v/TOP[c.gear-1];if(r>.965&&c.gear<7){c.gear++;c.shift=.11;c.up=1;}else if(c.gear>1&&v/TOP[c.gear-2]<.70){c.gear--;c.shift=.09;c.dn=1;}}
   const tgt=c.vx<-.5?1500+v*60:Math.max(1050+c.thr*(c.gear===1?3200*Math.max(0,1-v/40):0),v/TOP[c.gear-1]*8400);c.rpm+=(tgt-c.rpm)*Math.min(1,dt*16);}
 export function drive(c,inp,h,hold){
@@ -21,7 +22,7 @@ export function drive(c,inp,h,hold){
   const slipK=x=>Math.sin(1.45*Math.atan(9.5*x));
   let ay,al=0;const sg=Math.sign(v)||1,brakeF=Math.min(Fb,av*M/h)*sg;
   // Traktionskontrolle: Antriebskraft nur bis zur Haftgrenze
-  let drv=clamp(Fx,-m*Fr*.93,m*Fr*(Math.abs(c.steer)>.12?.82:.95));if(inp.hb&&av>3)drv=0;
+  const use=Math.min(1,Math.abs(c.ay)/(m*G*down)),tc=(GRIP>.9?(Math.abs(c.steer)>.12?.82:.95):.80*Math.sqrt(Math.max(.10,1-use*use))*(c.slip>.03?.55:1));let drv=clamp(Fx,-m*Fr*.93,m*Fr*tc);if(inp.hb&&av>3)drv=0;
   const fxR=drv-brakeF*.4-(inp.hb?Math.min(4200,av*M/h)*sg:0),fxF=-brakeF*.6;
   if(av>3){const aF=Math.atan2(c.vy+A*c.r,av)-c.steer*sg,aR=Math.atan2(c.vy-B*c.r,av);
     const cf=Math.sqrt(Math.max(.5,1-(fxF/(m*Ff))**2)),cr=Math.sqrt(Math.max(.12,1-(fxR/(m*Fr))**2))*(inp.hb?.48:1);
@@ -48,7 +49,7 @@ export function rails(c){ // Leitplanken
   const al=Math.abs(rel)>Math.PI/2?T.wrapA(rel-Math.PI):rel;c.r=c.r*.4-al*Math.min(2.4,imp*.35);c.scrape=Math.min(1,.3+imp*.12);c.side=sd;return imp;}
 export function aiStep(c,cars,h,level,hold){
   const skill=[.86,.93,.985][level]*(1-c.i*.007);if(hold){c.rpm=3600+Math.sin(performance.now()/70+c.i)*500;return;}
-  let v=T.at(T.VT,c.s+c.vx*.12)*Math.sqrt(skill)*skill**.5,tg=T.at(T.LINE,c.s+c.vx*.55);
+  let v=T.at(T.VT,c.s+c.vx*.12)*Math.sqrt(GRIP)*Math.sqrt(skill)*skill**.5,tg=T.at(T.LINE,c.s+c.vx*.55);
   if(c.vx<14)tg=c.lat+(tg-c.lat)*.25;
   let best=1e9;for(const o of cars){if(o===c)continue;const d=T.wrapS(o.s-c.s);const ov=o.lat-c.lat;
     if(d>-3.5&&d<9+Math.max(0,c.vx-o.vx)*2.2+c.vx*.2&&Math.abs(o.lat)<9){ // Hindernis voraus
