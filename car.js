@@ -5,7 +5,7 @@ export const TOP=[72,112,152,194,240,286,335];
 export function newCar(i,ai){return{i,ai,x:0,y:0,z:0,yaw:0,vx:0,vy:0,r:0,s:0,lat:0,lap:0,prog:0,steer:0,spin:0,gear:1,rpm:1000,thr:0,brk:0,pitch:0,roll:0,pv:0,rv:0,ax:0,ay:0,slip:0,off:0,shift:0,best:0,laps:[],t0:0,done:0,bias:0,bv:0,tl:null,hit:0,scrape:0,wrong:0};}
 export function place(c,s,lat){const q=T.pos(s,lat);Object.assign(c,{x:q.x,y:q.y,z:q.z,yaw:q.yaw,vx:0,vy:0,r:0,s:T.mod(s,T.LEN),lat,steer:0,bias:0,bv:0,tl:lat,gear:1,rpm:1000,pitch:0,roll:0,ax:0,ay:0,slip:0});}
 let GRIP=1;export const setGrip=g=>{GRIP=g;};
-const mu=c=>{const l=Math.abs(c.lat);return GRIP*(l<6.6?1.86:l<7.7?1.66:.86);};
+const mu=c=>{const l=Math.abs(c.lat);return GRIP*(l<6.6?1.86:l<7.7?1.5:.86);};
 function gears(c,dt){const v=Math.abs(c.vx)*3.6;c.shift=Math.max(0,c.shift-dt);if(c.shift<=0){const r=v/TOP[c.gear-1];if(r>.965&&c.gear<7){c.gear++;c.shift=.11;c.up=1;}else if(c.gear>1&&v/TOP[c.gear-2]<.70){c.gear--;c.shift=.09;c.dn=1;}}
   const tgt=c.vx<-.5?1500+v*60:Math.max(1050+c.thr*(c.gear===1?3200*Math.max(0,1-v/40):0),v/TOP[c.gear-1]*8400);c.rpm+=(tgt-c.rpm)*Math.min(1,dt*16);}
 export function drive(c,inp,h,hold){
