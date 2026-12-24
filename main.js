@@ -7,7 +7,7 @@ import {initWeather} from './wetter.js';
 import {setGrip,newCar,place,drive,aiStep,rails,bump,loc} from './car.js';
 import {makeKit} from './carkit.js';
 import * as tilt from './tilt.js';
-import {initTracks,clearTracks,track,tickTracks,drawTracks,trackStats} from './spuren.js';
+import {initTracks,clearTracks,track,tickTracks,drawTracks,warmTracks,trackStats} from './spuren.js';
 import * as snd from './audio.js';
 const $=i=>document.getElementById(i),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('mr_'+k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem('mr_'+k,JSON.stringify(v));}catch{}}};
@@ -21,31 +21,38 @@ if(tilt.supported()){$('ctlf').hidden=false;seg('ctl',[['neigen','Handy neigen']
 function hint(t){$('hint').textContent=t||(tilt.supported()&&opt.ctl==='neigen'?'Halte das Handy quer wie ein Lenkrad. Rechts Gas, links Bremse.':tilt.supported()?'Links den Daumen aufsetzen und seitlich ziehen. Rechts Gas und Bremse.':'');}hint('');
 seg('tod',[['morgen','Morgen'],['mittag','Mittag'],['abend','Abend'],['nacht','Nacht']],'tod',()=>mood());seg('wx',[['klar','Klar'],['wolken','Wolken'],['nebel','Nebel'],['regen','Regen'],['schnee','Schnee']],'wx',()=>mood());
 let paint=null;
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance',stencil:false});}catch(e){$('intro').textContent='Das Spiel braucht WebGL 2. Schalte in den Chrome-Einstellungen unter „System“ die Grafikbeschleunigung ein und lade die Seite neu.';$('go').textContent='Nicht verfügbar';throw e;}
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance',stencil:false});}catch(e){boot.fail('Das Spiel braucht WebGL 2. Schalte in den Chrome-Einstellungen unter „System“ die Grafikbeschleunigung ein und lade die Seite neu.');throw e;}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.toneMapping=THREE.NoToneMapping;
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.12,3200);scene.fog=new THREE.FogExp2(0xffffff,.001);scene.add(cam);
 const pipe=new Pipeline(renderer);
 // ---------- Laden
-let done=0;const TOTAL=18,tick=()=>{$('load').firstElementChild.style.width=Math.round(++done/TOTAL*100)+'%';};
-const img=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{tick();ok(i);};i.onerror=()=>no(new Error(u));i.src=u;});
+const boot=window.boot,KB={'env.png':1043,'sky.jpg':170,'car_data.json':3826,'car_lo_data.json':358,'trees_data.json':2356,'skin.json':47,'asphalt.jpg':240,'asphalt_n.jpg':446,'noise.png':261,'grass.jpg':416,'dirt.jpg':317,'bark.jpg':86,'leaf_oak.webp':58,'leaf_ash.webp':35,'leaf_aspen.webp':44,'leaf_pine.webp':85},KBS=Object.values(KB).reduce((a,b)=>a+b),got={}; // Dateigrößen gewichten den Balken
+const tick=(u,k=1)=>{if(!KB[u])return;got[u]=Math.max(got[u]||0,Math.min(1,k));let s=0;for(const f in got)s+=got[f]*KB[f];boot.set(.04+.56*s/KBS,'Strecke und Fahrzeuge werden geladen');};
+// Zwischen den Aufbauschritten kurz abgeben, damit Balken und Text sichtbar nachziehen
+const step=(p,t)=>{boot.set(p,t);return new Promise(r=>{let o=0;const f=()=>{if(!o){o=1;setTimeout(r,0);}};requestAnimationFrame(()=>requestAnimationFrame(f));setTimeout(f,150);});};
+const img=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{tick(u);ok(i);};i.onerror=()=>no(new Error(u));i.src=u;});
 const tex=async(u,srgb=true)=>{const t=new THREE.Texture(await img(u));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.needsUpdate=true;return t;};
-const bin=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u);const s=atob((await r.json()).b64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);tick();return b.buffer;};
+const bin=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u);let j;if(r.body?.getReader){const d=r.body.getReader(),c=[];let n=0;for(;;){const{done,value}=await d.read();if(done)break;c.push(value);n+=value.length;tick(u,n/1024/KB[u]*.98);}j=JSON.parse(await new Blob(c).text());}else j=await r.json();const s=atob(j.b64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);tick(u);return b.buffer;};
 window.createImageBitmap=undefined; // Texturen im GLB über <img> laden, das erlaubt die Seite überall
 const glb=async u=>{const b=await bin(u);return(await new GLTFLoader().parseAsync(b,'')).scene;};
 const mainCars=[],vis=[],P=Array.from({length:6},(_,i)=>newCar(i,i>0));const me=P[0];
 let world,trees,sun,sunF,lastF=null,smoke,skid,ready=false;
 async function load(){
+  const fonts=(async()=>{try{const late=new Promise(r=>setTimeout(r,2500));await Promise.race([late,(async()=>{while(!document.fonts.size)await new Promise(r=>setTimeout(r,60));await Promise.all(['700 88px "Saira Condensed"','600 20px "Saira Condensed"','400 16px Saira','500 16px Saira'].map(f=>document.fonts.load(f)));})()]);}catch{}})();
   const names=['asphalt','asphaltN','noise','grass','dirt','bark','leaf_oak','leaf_ash','leaf_aspen','leaf_pine'];
   const files=['asphalt.jpg','asphalt_n.jpg','noise.png','grass.jpg','dirt.jpg','bark.jpg','leaf_oak.webp','leaf_ash.webp','leaf_aspen.webp','leaf_pine.webp'];
-  const [envI,sky,car,lo,tb,meta,rocks,skin,...tt]=await Promise.all([img('env.png'),tex('sky.jpg',false),glb('car_data.json'),glb('car_lo_data.json'),bin('trees_data.json'),fetch('trees.json').then(r=>r.json()),fetch('rocks.json').then(r=>r.json()),fetch('skin.json').then(r=>r.json()).then(s=>(tick(),s)),...files.map((f,i)=>tex(f,i!==1&&i!==2&&i!==10))]);
-  try{await document.fonts.load('700 88px "Saira Condensed"');}catch{}
+  const [envI,sky,car,lo,tb,meta,rocks,skin,...tt]=await Promise.all([img('env.png'),tex('sky.jpg',false),glb('car_data.json'),glb('car_lo_data.json'),bin('trees_data.json'),fetch('trees.json').then(r=>r.json()),fetch('rocks.json').then(r=>r.json()),fetch('skin.json').then(r=>r.json()).then(s=>(tick('skin.json'),s)),...files.map((f,i)=>tex(f,i!==1&&i!==2&&i!==10))]);
+  await step(.61,'Landschaft entsteht');await fonts;
   const tx=Object.fromEntries(names.map((n,i)=>[n,tt[i]]));tx.leaf_oak.wrapS=tx.leaf_oak.wrapT=THREE.ClampToEdgeWrapping;
   scene.add(setupSky(renderer,envI,sky));scene.environment=applySky(opt.tod,opt.wx);scene.environmentIntensity=ENV.envI;
   sun=new THREE.DirectionalLight(SUNCOL,ENV.I);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);const S=36;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S*.72,bottom:-S*.72,near:10,far:380});sun.shadow.bias=-.0002;sun.shadow.normalBias=.03;sun.shadow.radius=1.8;scene.add(sun,sun.target);
   sunF=new THREE.DirectionalLight(0,1);sunF.castShadow=true;const R=310;Object.assign(sunF.shadow.camera,{left:-R,right:R,top:R*.45,bottom:-R*.45,near:10,far:1500});sunF.shadow.bias=-.0006;sunF.shadow.normalBias=.5;sunF.shadow.radius=1.4;sunF.shadow.autoUpdate=false;scene.add(sunF,sunF.target);scene.userData.sun=sun;
-  tx.rocks=rocks;world=buildWorld(scene,tx);world.order=tx.order;tx.bakeFar(renderer);world.bakeCol=()=>tx.bakeCol(renderer);birdT=tx.birdT;trees=buildTrees(renderer,scene,tx,tb,meta,null,rocks);waterSetup(tx);const nd=depthMat(true);
-  buildCars(car,lo,skin);mainCars.forEach(r=>r.traverse(o=>{if(o.isMesh&&o.castShadow)o.customDepthMaterial=nd;}));particles();skids();initTracks(scene);wetter=initWeather(scene);shareAll(scene);quality();grid();mood(true);
-  ready=true;$('go').disabled=false;$('go').textContent='Rennen starten';$('load').style.visibility='hidden';
+  await step(.64);tx.rocks=rocks;world=buildWorld(scene,tx);await step(.76,'Bäume werden gepflanzt');world.order=tx.order;tx.bakeFar(renderer);world.bakeCol=()=>tx.bakeCol(renderer);birdT=tx.birdT;trees=buildTrees(renderer,scene,tx,tb,meta,null,rocks);await step(.86,'Autos rollen an den Start');waterSetup(tx);const nd=depthMat(true);
+  buildCars(car,lo,skin);mainCars.forEach(r=>r.traverse(o=>{if(o.isMesh&&o.castShadow)o.customDepthMaterial=nd;}));particles();skids();initTracks(scene);wetter=initWeather(scene);shareAll(scene);await step(.91,'Licht und Wetter');quality();grid();mood(true);
+  // Probelauf hinter dem Ladebildschirm: übersetzt alle Shader, auch die von gerade unsichtbaren Teilen
+  await step(.94,'Gleich geht es los');ready=true;const px=new Uint8Array(4),gl=renderer.getContext(),wait_=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);frame(.016,0);wait_();
+  await step(.97);{const off=[],cul=[];scene.traverse(o=>{if(!o.visible){off.push(o);o.visible=true;}if(o.frustumCulled&&o.isMesh){cul.push(o);o.frustumCulled=false;}});warmTracks(renderer);pipe.render(scene,cam,mainCars,.016,0);wait_();off.forEach(o=>o.visible=false);cul.forEach(o=>o.frustumCulled=true);pipe.first=true;}
+  frame(.016,.016);wait_();await step(1);$('go').disabled=false;$('menu').hidden=false;boot.done();
 }
 // ---------- Fahrzeuge
 function matsOf(root,color,hi){const map=new Map();root.traverse(o=>{if(!o.isMesh)return;let m=map.get(o.material);if(!m){const s=o.material,n=s.name;
@@ -220,4 +227,4 @@ const vdir=new THREE.Vector3();
 function frame(dt,time){if(!paused)sim(dt);if(!paused||state==='menu')P.forEach((c,i)=>pose(c,vis[i],Math.min(dt,.03)));if(!paused){camera(dt,time);stepParts(dt);}light();headlights();wetter.update(cam,paused?0:dt,me,state!=='menu');if(liveCam.coordinateSystem===null||liveN&&(++liveT%liveN===0))liveStep(1);world.grass.time.value=time;WT.value=time;if(birdT)birdT.value=time;world.grass.update(cam.position,GQ);world.order(cam.position);drawTracks(renderer,cam);{const e=cam.matrixWorld.elements,h=Math.hypot(e[8],e[10])||1;vdir.set(-e[8]/h,0,-e[10]/h);}trees.update(cam.position,vdir);hud(dt);snd.update(me,P,cam,state!=='menu'&&!paused);pipe.render(scene,cam,mainCars,dt,time);}
 function loopF(t){requestAnimationFrame(loopF);if(!ready||window.__stop)return;const d=Math.min(.1,(t-last)/1000||.016);adapt((t-last)/1000);last=t;clock+=d;if(paused&&!$('pause').hidden&&clock%1>.05)return;frame(d,clock);}
 window.__game={get tr(){return trackStats();},get trees(){return trees;},mood:(a,b)=>{opt.tod=a;opt.wx=b;mood();},ENV,step:i=>{sI=i;applyStep();},get sI(){return sI;},adapt,P,me,frame,T,pipe,opt,start:startRace,key,setCam:i=>cm=i,snap:()=>{cy=me.yaw;},get state(){return state;},set state(v){state=v;},sim,renderer,scene,cam,sun,resize};
-load().then(()=>requestAnimationFrame(loopF)).catch(e=>{console.error(e);$('intro').textContent='Ein Teil der Strecke konnte nicht geladen werden. Lade die Seite neu.';$('go').textContent='Fehler beim Laden';});
+load().then(()=>requestAnimationFrame(loopF)).catch(e=>{console.error(e);boot.fail('Ein Teil der Strecke konnte nicht geladen werden. Prüfe die Internetverbindung.');});
