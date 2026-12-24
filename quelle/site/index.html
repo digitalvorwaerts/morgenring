@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Morgenring</title>
-<meta name="claude:search" content="Morgenring ist ein fotorealistisches 3D-Autorennspiel im Browser. Man fährt einen Sportwagen bei Sonnenaufgang auf einem 3,5 km langen Rundkurs gegen fünf Gegner, wählt Lackfarbe, Rundenzahl und Schwierigkeit und fährt mit Tastatur, Gamepad oder Touch. Racing game, car simulator, WebGL.">
+<meta name="claude:search" content="Morgenring ist ein fotorealistisches 3D-Autorennspiel im Browser. Man fährt einen Sportwagen auf einem 3,5 km langen Rundkurs gegen fünf Gegner, wählt Tageszeit (Morgen, Mittag, Abend, Nacht), Wetter (klar, Wolken, Nebel, Regen, Schnee), Lackfarbe und Schwierigkeit und fährt mit Tastatur, Gamepad oder Touch. Racing game, car simulator, WebGL.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
 <style>
@@ -28,13 +28,16 @@ fieldset{border:0;padding:0}legend{padding:0;margin-bottom:6px;color:#e4dbd0;fon
 #menu #keys{margin:14px 0 0;font-size:14px;color:#d9cfc3}#keys b{color:#fff;font-weight:600}
 #menu #cred{font-size:13px;color:#b9ada0;margin:2px 0 0}#cred a{color:inherit}
 #load{height:4px;background:rgba(255,255,255,.18);margin-top:16px;border-radius:2px;overflow:hidden}#load i{display:block;height:100%;width:0;background:#fff;transition:width .2s}
+@media(min-width:1100px){#opts{row-gap:10px}}@media(max-height:480px){#opts .seg button{padding:0 11px;min-height:38px;font-size:15px}.sw button{width:38px;min-height:38px}#go{position:sticky;bottom:0}fieldset legend{margin-bottom:2px;font-size:13px}}
 @media(max-width:640px){#opts{gap:8px 18px}.seg button{padding:0 12px}#menu #keys{display:none}}
 </style>
-<main id="menu"><h1>Morgenring</h1><p id="intro">Fünf Gegner, ein Rundkurs, tief stehende Sonne. Du startest von Platz sechs.</p>
+<main id="menu"><h1>Morgenring</h1><p id="intro">Fünf Gegner, ein Rundkurs. Du startest von Platz sechs.</p>
 <div id="opts">
 <fieldset><legend>Lack</legend><div class="sw" id="col"></div></fieldset>
 <fieldset><legend>Runden</legend><div class="seg" id="laps"></div></fieldset>
 <fieldset><legend>Gegner</legend><div class="seg" id="lvl"></div></fieldset>
+<fieldset><legend>Tageszeit</legend><div class="seg" id="tod"></div></fieldset>
+<fieldset><legend>Wetter</legend><div class="seg" id="wx"></div></fieldset>
 <fieldset id="ctlf" hidden><legend>Lenkung</legend><div class="seg" id="ctl"></div></fieldset>
 <fieldset><legend>Grafik</legend><div class="seg" id="qual"></div></fieldset>
 <button class="go" id="go" disabled>Strecke lädt</button></div>
