@@ -66,7 +66,10 @@ function live(m,kind){m.onBeforeCompile=s=>{s.uniforms.liveMap=LIVE;let c=THREE.
 function liveStep(n){const vs=vis.map(v=>v.root.visible),g=world.grass,sa=renderer.shadowMap.autoUpdate;vis.forEach(v=>v.root.visible=false);smoke.pts.visible=false;wetter.show(false);g.hide();trees.cube(true);renderer.shadowMap.autoUpdate=false;
   liveCam.position.set(me.x,me.y+.95,me.z);liveCam.updateMatrixWorld(true);if(liveCam.coordinateSystem===null){liveCam.update(renderer,scene);}else for(let i=0;i<n;i++){const k=liveF++%6;renderer.setRenderTarget(liveRT,k);renderer.render(scene,liveCam.children[k]);}
   renderer.setRenderTarget(null);vis.forEach((v,i)=>v.root.visible=vs[i]);smoke.pts.visible=true;wetter.show(true);trees.cube(false);renderer.shadowMap.autoUpdate=sa;}
-function buildCars(hi,lo,skin){const kit=makeKit(skin);live(kit.mats.gloss,'coat');live(kit.mats.carbon,'coat');const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');g.filter='blur(13px)';g.fillStyle='#000';g.fillRect(27,32,74,192);g.filter='blur(6px)';for(const[x,y]of[[24,46],[86,46],[24,180],[86,180]])g.fillRect(x,y,18,32);const at=new THREE.CanvasTexture(c);
+function buildCars(hi,lo,skin){const kit=makeKit(skin);live(kit.mats.gloss,'coat');live(kit.mats.carbon,'coat');const c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d'),im=g.createImageData(64,128);
+  // Weicher Verlauf direkt gerechnet: der Canvas-Weichzeichner fehlt in Safari, dort blieb ein hartes Rechteck
+  const ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*x*(x*(x*6-15)+10);};
+  for(let y=0;y<128;y++)for(let x=0;x<64;x++){const X=Math.abs((x+.5)/64-.5)*3.2,Y=Math.abs((y+.5)/128-.5)*6.4,k=.9,q=Math.hypot(Math.max(X-.35,0),Math.max(Y-1.55,0));im.data[(y*64+x)*4+3]=255*ss(1.22,.05,q)*k;}g.putImageData(im,0,0);const at=new THREE.CanvasTexture(c);
   const am=new THREE.MeshBasicMaterial({map:at,transparent:true,depthWrite:false,opacity:.88,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),ag=new THREE.PlaneGeometry(3.2,6.4);ag.rotateX(-Math.PI/2);
   const chrome=new THREE.MeshStandardMaterial({color:0x8d8f92,metalness:1,roughness:.22}),inner=new THREE.MeshBasicMaterial({color:0x020202});
   hi.updateMatrixWorld(true);const ray=(x,y)=>{const h=new THREE.Raycaster(new THREE.Vector3(x,y,-6),new THREE.Vector3(0,0,1)).intersectObject(hi,true)[0];return h?h.point.z:-2.3;};
@@ -93,7 +96,7 @@ let wetter;
 function mood(first){if(!world&&!first)return;if(!first){scene.environment=applySky(opt.tod,opt.wx);scene.environmentIntensity=ENV.envI;}
   sun.color.copy(SUNCOL);sun.intensity=ENV.I;sun.shadow.intensity=1;if(!first)trees.relight();lastF=null;setGrip(ENV.grip);wetter.set(ENV);snd.rain(ENV.wx==='regen'?1:0);
   // Kontaktschatten: bei Sonne nur knapp unter dem Wagen, bei bedecktem Himmel weich und breit
-  {const s=Math.min(1,ENV.I/(ENV.night===1?.62:3));vis.forEach(v=>{v.ao.scale.set(1-.27*s,1,1-.20*s);v.ao.position.z=-.2+.04*s;v.ao.material.opacity=.82-.40*s;});ENV.aoK=.92-.42*s;}
+  {const s=Math.min(1,ENV.I/(ENV.night===1?.62:3));vis.forEach(v=>{v.ao.scale.set(1-.27*s,1,1-.20*s);v.ao.position.z=-.2+.04*s;v.ao.material.opacity=.74-.42*s;});ENV.aoK=.92-.42*s;}
   HEAD.uHL.value=ENV.lamp*(ENV.night===1?(ENV.snow?2.2:9):ENV.snow?.7:3.2);if(smoke)smoke.m.uniforms.lum.value=Math.min(1,.05+ENV.lum*.95);
   bestKey='best'+(ENV.grip<.9?'_'+ENV.wx:'');bestAll=store.get(bestKey,0);liveT=0;pipe.first=true;if(liveCam.coordinateSystem!==null)liveStep(6);}
 const hv=new THREE.Vector3();
