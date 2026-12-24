@@ -139,9 +139,9 @@ export class Pipeline {
         for(int i=0;i<9;i++){float f=(float(i)+fract(r0*7.3))/9.;float t=(r0+float(i)*.618034)*6.2831853;vec3 v=P(u+vec2(cos(t),sin(t))*rs*(f*f+.02))-p;float l=dot(v,v);o+=max(dot(n,v)-.015-D*.0022,0.)/(l+.02*R)*smoothstep(R*R*2.2,0.,l);}
         gl_FragColor=vec4(mix(clamp(1.-o*R*.28,0.,1.),1.,smoothstep(70.,150.,D)),D,0.,1.);}`);
     this.bl=mk({a:{value:null},px:{value:new THREE.Vector2()}},`varying vec2 u;uniform sampler2D a;uniform vec2 px;void main(){float D=texture2D(a,u).g,s=0.,w=0.;if(D<150.){for(int y=0;y<4;y++)for(int x=0;x<4;x++){vec2 t=texture2D(a,u+(vec2(float(x),float(y))-1.5)*px+px*.01).rg;float k=1./(.25+abs(t.y-D)/D*10.);s+=t.x*k;w+=k;}s/=w;}else s=1.;gl_FragColor=vec4(s,D,0.,1.);}`);
-    this.ap=mk({c:{value:null},a:{value:null},z:{value:null},px:{value:new THREE.Vector2()},ip:{value:new THREE.Matrix4()}},`varying vec2 u;uniform sampler2D c,a,z;uniform vec2 px;uniform mat4 ip;void main(){vec4 v=ip*vec4(vec3(u,texture2D(z,u).r)*2.-1.,1.);float D=-v.z/v.w,s=0.,w=0.;
-      if(D<150.)for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec2 t=texture2D(a,u+(vec2(float(x),float(y))-.5)*px).rg;float k=1./(.25+abs(t.y-D)/D*10.);s+=t.x*k;w+=k;}
-      float o=w>0.?s/w:1.;vec3 q=texture2D(c,u).rgb;gl_FragColor=vec4(q*mix(vec3(1.),mix(vec3(.05,.045,.05),vec3(1.),o),.92),1.);}`);
+    this.ap=mk({c:{value:null},a:{value:null},z:{value:null},px:{value:new THREE.Vector2()},ip:{value:new THREE.Matrix4()},k:{value:.92}},`varying vec2 u;uniform sampler2D c,a,z;uniform float k;uniform vec2 px;uniform mat4 ip;void main(){vec4 v=ip*vec4(vec3(u,texture2D(z,u).r)*2.-1.,1.);float D=-v.z/v.w,s=0.,w=0.;
+      if(D<150.)for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec2 t=texture2D(a,u+(vec2(float(x),float(y))-.5)*px).rg;float q=1./(.25+abs(t.y-D)/D*10.);s+=t.x*q;w+=q;}
+      float o=w>0.?s/w:1.;vec3 q=texture2D(c,u).rgb;gl_FragColor=vec4(q*mix(vec3(1.),mix(vec3(.05,.045,.05),vec3(1.),o),k),1.);}`);
     this.sh=mk({c:{value:null},z:{value:null},s:{value:new THREE.Vector3()},as:{value:1}},`varying vec2 u;uniform sampler2D c,z;uniform vec3 s;uniform float as;${N4}
       void main(){vec3 o=vec3(0.);if(s.z>0.){vec2 d=(s.xy-u)/24.;float j=ign(gl_FragCoord.xy),w=1.;vec2 q=u+d*j;for(int i=0;i<24;i++){if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))){float m=step(.99999,texture2D(z,q).r);vec2 e=(q-s.xy)*vec2(as,1.);o+=min(texture2D(c,q).rgb,vec3(3.))*m*exp(-dot(e,e)*9.)*w;}w*=.948;q+=d;}o*=s.z/24.;}gl_FragColor=vec4(o,1.);}`);
     this.dn=mk({c:{value:null},p:{value:new THREE.Vector2()},f:{value:0}},`varying vec2 u;uniform sampler2D c;uniform vec2 p;uniform float f;vec3 S(float x,float y){vec3 a=texture2D(c,u+vec2(x,y)*p).rgb;return f>.5?a/(1.+max(a.r,max(a.g,a.b))*.25):a;}
@@ -167,7 +167,7 @@ export class Pipeline {
     let src=this.a.texture;
     const F=this.fin.uniforms;F.shk.value=0;F.ex.value=ENV.ex;
     if(this.fx){const ip=cam.projectionMatrixInverse,z=this.a.depthTexture,w=this.a.width,h=this.a.height;let U=this.ao.uniforms;U.z.value=z;U.ip.value.copy(ip);U.px.value.set(1/w,1/h);U.pr.value=cam.projectionMatrix.elements[5]*.5;this.pass(this.ao,this.at);this.bl.uniforms.a.value=this.at.texture;this.bl.uniforms.px.value.set(1/this.at.width,1/this.at.height);this.pass(this.bl,this.bt);
-      U=this.ap.uniforms;U.c.value=src;U.a.value=this.bt.texture;U.z.value=z;U.ip.value.copy(ip);U.px.value.set(2/w,2/h);this.pass(this.ap,this.m2);src=this.m2.texture;
+      U=this.ap.uniforms;U.k.value=ENV.aoK??.92;U.c.value=src;U.a.value=this.bt.texture;U.z.value=z;U.ip.value.copy(ip);U.px.value.set(2/w,2/h);this.pass(this.ap,this.m2);src=this.m2.texture;
       const v=new THREE.Vector4(DISC.x,DISC.y,DISC.z,0).applyMatrix4(VP);U=this.sh.uniforms;const on=v.w>0?Math.max(0,1-Math.max(Math.abs(v.x/v.w),Math.abs(v.y/v.w))/1.9):0;U.s.value.set(v.x/v.w*.5+.5,v.y/v.w*.5+.5,on);U.as.value=w/h;U.c.value=src;U.z.value=z;this.pass(this.sh,this.st);F.sh.value=this.st.texture;F.shk.value=ENV.sh;}
     if(this.blur){const U=this.mb.uniforms;U.c.value=src;U.z.value=this.a.depthTexture;U.iv.value.copy(VP).invert();if(this.first){this.pv.copy(VP);this.pc.copy(c);}
       U.pv.value.copy(this.pv);U.dc.value.copy(c).sub(this.pc);U.k.value=this.first?0:Math.min(1.1,.42*(1/60)/Math.max(dt,.004));U.fr.value=(time*60%8)|0;
