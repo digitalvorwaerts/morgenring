@@ -1,18 +1,18 @@
 import numpy as np,cv2,re
 b=open('dl/spruit_sunrise_4k.hdr.jpg','rb').read()
 mx=[float(x) for x in re.findall(rb'GainMapMax[="> \w:]*?"?([\d.]+)',b)];print('max',mx)
-base=cv2.imdecode(np.frombuffer(b,'u1'),1).astype('f4')/255
-lin=np.where(base<=.04045,base/12.92,((base+.055)/1.055)**2.4)
+# in Streifen rechnen, damit auch kleine Maschinen mit dem 4K-Bild zurechtkommen
 off=[m.start() for m in re.finditer(b'\xff\xd8\xff',b)][1]
-g=cv2.imdecode(np.frombuffer(b[off:],'u1'),1).astype('f4')/255
-hdr=(lin+1/64)*np.exp2(g*(mx[0] if mx else 15.9993))-1/64
-hdr=np.maximum(hdr,0)
-print('pct',np.percentile(hdr,[1,25,50,75,95,99.9,100]),'sky top',hdr[300,1000],hdr[900,200])
-# encode sky c/(1+c), gamma 2.2 ; upper half + 3 deg
-s=hdr[:1024+40];e=(s/(1+s))**(1/2.2)
-cv2.imwrite('site/sky.jpg',(e*255+np.random.rand(*e.shape)-.5+.5).clip(0,255).astype('u1'),[1,93])
-env=cv2.resize(hdr,(1024,512),interpolation=cv2.INTER_AREA)
-env=np.minimum(env,12) # sun disc is handled by the directional light
+B=cv2.imdecode(np.frombuffer(b,'u1'),1);GM=cv2.imdecode(np.frombuffer(b[off:],'u1'),1)
+sky=np.zeros((1064,4096,3),'u1');env=np.zeros((512,1024,3),'f4')
+for y in range(0,2048,64):
+  c=B[y:y+64].astype('f4')/255;lin=np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
+  hdr=np.maximum((lin+1/64)*np.exp2(GM[y:y+64].astype('f4')/255*(mx[0] if mx else 15.9993))-1/64,0).astype('f4')
+  env[y//4:y//4+16]=cv2.resize(hdr,(1024,16),interpolation=cv2.INTER_AREA)
+  if y<1064:
+    e=(hdr/(1+hdr))**(1/2.2);n=min(64,1064-y);sky[y:y+n]=(e*255+np.random.rand(*e.shape).astype('f4')).clip(0,255).astype('u1')[:n]
+cv2.imwrite('site/sky.jpg',sky,[1,93]);del B,GM,sky
+env=np.minimum(env,12) # die Sonnenscheibe übernimmt das gerichtete Licht
 r=(env/12)**(1/2);m=np.ceil(np.maximum(r.max(2,keepdims=True),1/255)*255)/255
 cv2.imwrite('site/env.png',np.vstack([np.rint(r/m*255),np.repeat(m*255,3,2)]).astype('u1'))
 # --- asphalt 1024 = 4 m
