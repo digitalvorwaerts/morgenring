@@ -92,6 +92,8 @@ function pose(c,v,dt){const g=T.at(T.PITCH,c.s)*Math.cos(c.yaw-T.yawAt(c.s));
 let wetter;
 function mood(first){if(!world&&!first)return;if(!first){scene.environment=applySky(opt.tod,opt.wx);scene.environmentIntensity=ENV.envI;}
   sun.color.copy(SUNCOL);sun.intensity=ENV.I;sun.shadow.intensity=1;if(!first)trees.relight();lastF=null;setGrip(ENV.grip);wetter.set(ENV);snd.rain(ENV.wx==='regen'?1:0);
+  // Kontaktschatten: bei Sonne nur knapp unter dem Wagen, bei bedecktem Himmel weich und breit
+  {const s=Math.min(1,ENV.I/(ENV.night===1?.62:3));vis.forEach(v=>{v.ao.scale.set(1-.27*s,1,1-.20*s);v.ao.position.z=-.2+.04*s;v.ao.material.opacity=.82-.40*s;});ENV.aoK=.92-.42*s;}
   HEAD.uHL.value=ENV.lamp*(ENV.night===1?(ENV.snow?2.2:9):ENV.snow?.7:3.2);if(smoke)smoke.m.uniforms.lum.value=Math.min(1,.05+ENV.lum*.95);
   bestKey='best'+(ENV.grip<.9?'_'+ENV.wx:'');bestAll=store.get(bestKey,0);liveT=0;pipe.first=true;if(liveCam.coordinateSystem!==null)liveStep(6);}
 const hv=new THREE.Vector3();
