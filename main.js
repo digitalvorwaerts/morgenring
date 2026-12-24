@@ -7,7 +7,7 @@ import {initWeather} from './wetter.js';
 import {setGrip,newCar,place,drive,aiStep,rails,bump,loc} from './car.js';
 import {makeKit} from './carkit.js';
 import * as tilt from './tilt.js';
-import {initTracks,clearTracks,track,drawTracks,trackStats} from './spuren.js';
+import {initTracks,clearTracks,track,tickTracks,drawTracks,trackStats} from './spuren.js';
 import * as snd from './audio.js';
 const $=i=>document.getElementById(i),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('mr_'+k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem('mr_'+k,JSON.stringify(v));}catch{}}};
@@ -108,23 +108,31 @@ function headlights(){if(!HEAD.uHL.value)return;const L=[...P].sort((a,b)=>Math.
   for(let i=1;i<6;i++)HEAD.uCar.value[i-1].set(P[i].x,P[i].y+.6,P[i].z,0);}
 // ---------- Partikel und Reifenspuren
 function particles(){const n=420,g=new THREE.BufferGeometry(),f=(k)=>new THREE.BufferAttribute(new Float32Array(n*k),k).setUsage(THREE.DynamicDrawUsage);g.setAttribute('position',f(3));g.setAttribute('d',f(3));g.setAttribute('col',f(3));
-  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{h:{value:800},lum:{value:1}},vertexShader:'attribute vec3 d,col;varying vec3 c;varying vec2 k;uniform float h;void main(){c=col;k=d.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(d.x*h/max(-p.z,.5),h*.7);}',
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{h:{value:800},lum:{value:1}},vertexShader:'attribute vec3 d,col;varying vec3 c;varying vec2 k;uniform float h;void main(){c=col;k=d.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;{vec4 n=projectionMatrix*vec4(p.xy,min(p.z+d.x*1.1,-.2),1.);gl_Position.z=n.z/n.w*gl_Position.w;}gl_PointSize=min(d.x*h/max(-p.z,.5),h*.7);}',
     fragmentShader:'uniform float lum;varying vec3 c;varying vec2 k;float hs(vec2 p){return fract(sin(dot(p,vec2(12.98,78.2)))*43758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}void main(){vec2 u=gl_PointCoord-.5;float r=length(u)*2.;if(r>1.||k.x<=0.)discard;float n=ns(gl_PointCoord*3.+k.y*37.)*.6+ns(gl_PointCoord*7.+k.y*11.)*.4;float a=k.y<0.?smoothstep(1.,.2,r):smoothstep(1.,.15,r+(n-.5)*.9);gl_FragColor=vec4(c*(.75+.5*n)*lum,a*k.x);}'});
   const e=new THREE.Points(g,m);e.frustumCulled=false;e.renderOrder=9;scene.add(e);smoke={pts:e,g,m,n,k:0,L:Array.from({length:n},()=>({t:9,T:1}))};}
 function puff(x,y,z,vx,vy,vz,sz,life,al,col,spark){const p=smoke.L[smoke.k=(smoke.k+1)%smoke.n];Object.assign(p,{x,y,z,vx,vy,vz,sz,T:life,t:0,al,col,spark,q:Math.random()});}
 const SPRAY=[.60,.62,.65];function spray(dt){if(ENV.wet<.9&&ENV.snow<.5)return;for(const c of P){const v=c.vx;if(v<14||(c.ai&&Math.hypot(c.x-me.x,c.z-me.z)>55))continue;const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);for(const a of[-.95,.95])if(Math.random()<dt*Math.min(30,v*.55))puff(c.x+cs*a-sn*1.7,c.y+.25,c.z-sn*a-cs*1.7,sn*v*.55+(Math.random()-.5)*1.6,.9+Math.random()*1.2,cs*v*.55+(Math.random()-.5)*1.6,.62,.75,Math.min(.20,v*.0034),SPRAY);}}
-const WHITE=[.62,.58,.54],DUST=[.42,.31,.2],SPARK=[.30,.22,.14];
+const WHITE=[.62,.58,.54],DUST=[.42,.31,.2],MUD=[.13,.085,.05],SPARK=[.30,.22,.14];
 function stepParts(dt){const A=smoke.g.attributes;smoke.L.forEach((p,i)=>{p.t+=dt;const k=p.t/p.T;if(k<1){if(p.spark){p.vy-=9*dt;}else{p.vx*=1-dt*1.6;p.vz*=1-dt*1.6;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;A.position.setXYZ(i,p.x,p.y,p.z);A.d.setXYZ(i,p.spark?p.sz:p.sz*(1+k*3.2),p.al*(p.spark?1-k:(1-k)*(1-k)*Math.min(1,k*14)),p.spark?-1:p.q);A.col.setXYZ(i,...p.col);}else if(A.d.array[i*3+1]){A.d.setXYZ(i,0,0,0);}});for(const k in A)A[k].needsUpdate=true;}
 function skids(){const n=1400,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*12),3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('al',new THREE.BufferAttribute(new Float32Array(n*4),1).setUsage(THREE.DynamicDrawUsage));const ix=[];for(let i=0;i<n;i++)ix.push(i*4,i*4+1,i*4+2,i*4+2,i*4+1,i*4+3);g.setIndex(ix);
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,vertexShader:'attribute float al;varying float a;void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying float a;void main(){gl_FragColor=vec4(vec3(.012),a);}'}));m.frustumCulled=false;scene.add(m);skid={g,n,k:0,last:[null,null,null,null]};}
 function mark(w,x,y,z,yaw,a){const dx=Math.cos(yaw)*.13,dz=-Math.sin(yaw)*.13,l=skid.last[w];if(!a){skid.last[w]=null;return;}if(!l){skid.last[w]=[x,y,z,dx,dz,0];return;}if(Math.hypot(x-l[0],z-l[2])<.3)return;const P_=skid.g.attributes.position,A=skid.g.attributes.al,i=skid.k*4;P_.setXYZ(i,l[0]-l[3],l[1],l[2]-l[4]);P_.setXYZ(i+1,l[0]+l[3],l[1],l[2]+l[4]);P_.setXYZ(i+2,x-dx,y,z-dz);P_.setXYZ(i+3,x+dx,y,z+dz);A.setX(i,l[5]);A.setX(i+1,l[5]);A.setX(i+2,a);A.setX(i+3,a);P_.needsUpdate=A.needsUpdate=true;skid.k=(skid.k+1)%skid.n;skid.last[w]=[x,y,z,dx,dz,a];}
-// Spuren aller Autos im Schnee. Fährt ein Auto in späteren Runden in seiner alten Spur, entsteht keine neue.
-let trL=[];
-function snowTracks(){if(ENV.snow<.5)return;P.forEach((c,i)=>{const M=trL[i]??=new Map(),B=c.s>>2,o=M.get(B),same=o&&o[1]!==c.lap&&Math.abs(o[0]-c.lat)<(c===me?.10:.28)&&c.slip<.03;if(!same&&(!o||o[1]!==c.lap))M.set(B,[c.lat,c.lap]);const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),me_=c===me;if(Math.abs(c.vx)<.15)return;
-  (me_?[[.90,1.49],[-.90,1.49],[.92,-1.31],[-.92,-1.31]]:[[.92,-1.31],[-.92,-1.31]]).forEach(([a,b],w)=>{const x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,l=Math.abs(c.lat+a);track(i*4+w,x,c.y+.03+.05*(1-Math.min(1,l/6.5)),z,c.yaw,same?0:me_&&w<2?.8:1,me_?1.5:2.2);});});}
+// Spuren aller Autos. Schnee: fährt ein Auto später in seiner alten Spur, entsteht keine neue.
+// Regen: verdrängtes Wasser. Neben der Straße: Furchen, deren Erde danach auf dem Asphalt landet und sich abfährt.
+let trL=[],mud=[];const WH=[[.90,1.49],[-.90,1.49],[.92,-1.31],[-.92,-1.31]];
+function carTracks(dt){tickTracks(dt);const snow=ENV.snow>.5,rain=ENV.wet>.9;P.forEach((c,i)=>{const v=Math.abs(c.vx);if(v<.15)return;const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),me_=c===me;let same=false;
+  if(snow){const M=trL[i]??=new Map(),B=c.s>>2,o=M.get(B);same=o&&o[1]!==c.lap&&Math.abs(o[0]-c.lat)<(me_?.10:.28)&&c.slip<.03;if(!same&&(!o||o[1]!==c.lap))M.set(B,[c.lat,c.lap]);}
+  const rel=c.yaw-T.yawAt(c.s),R=mud[i]??=[0,0,0,0];
+  for(let w=me_?0:2;w<4;w++){const[a,b]=WH[w],x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,l=Math.abs(c.lat+a*Math.cos(rel)+b*Math.sin(rel)),y=c.y+.03+.05*(1-Math.min(1,l/6.5)),id=i*4+w,st=me_?1.5:2.2,f=w<2?.8:1;
+    if(snow){track(id,x,y,z,c.yaw,same?0:f,st);continue;}
+    if(rain)track(id,x,y,z,c.yaw,l<6.5?Math.min(1,.45+v/28)*f:0,st,1);
+    const e=clamp((l-6.0)/.6,0,1);R[w]=clamp(R[w]+(e>.05?e*v*dt*.10:-v*dt/(rain?55:85)),0,1);
+    if(l>6.5)track(id,x,y,z,c.yaw,f,me_?.9:1.8,2);else track(id,x,y,z,c.yaw,R[w]>.06?Math.min(1,R[w]*1.05):0,me_?1.2:2.2,3);}});}
 function effects(c,dt){const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),v=Math.abs(c.vx),wvx=sn*c.vx+cs*c.vy,wvz=cs*c.vx-sn*c.vy;const burn=!c.off&&c.gear===1&&c.thr>.8&&v<11&&v>.4?.09:0,sl=Math.max(c.slip,burn);
   [[.98,1.49],[-.98,1.49],[.98,-1.31],[-.98,-1.31]].forEach(([a,b],w)=>{const x=c.x+cs*a+sn*b,z=c.z-sn*a+cs*b,k=w>1?sl:c.slip*.7,lt=Math.abs(c.lat+a);mark(w,x,c.y+.012+.05*(1-Math.min(1,Math.abs(c.lat)/6.5)),z,c.yaw,!c.off&&lt<6.4&&k>.015&&v>.5&&ENV.snow<.5?Math.min(.62,.15+k*3):0);
-    if(c.off&&v>5&&Math.random()<dt*38)puff(x,c.y+.15,z,wvx*.35+(Math.random()-.5)*2,.7+Math.random(),wvz*.35+(Math.random()-.5)*2,.6,1.3,.34,DUST);
+    if(c.off&&v>5&&ENV.snow<.5&&Math.random()<dt*Math.min(46,v*1.6))puff(x-sn*.3,c.y+.12,z-cs*.3,wvx*.45+(Math.random()-.5)*3.2,1.6+Math.random()*2.8,wvz*.45+(Math.random()-.5)*3.2,.05+Math.random()*.07,.55+Math.random()*.4,1,MUD,true);
+    if(c.off&&v>5&&ENV.wet<.9&&Math.random()<dt*38)puff(x,c.y+.15,z,wvx*.35+(Math.random()-.5)*2,.7+Math.random(),wvz*.35+(Math.random()-.5)*2,.6,1.3,.34,DUST);
     else if(k>.05&&w>1&&Math.random()<dt*50)puff(x,c.y+.2,z,wvx*.25+(Math.random()-.5),.5+Math.random()*.6,wvz*.25+(Math.random()-.5),.55,1.5,Math.min(.4,k*2.4),WHITE);});
   if(c.scrape>.25&&v>6)for(let i=0;i<3;i++)if(Math.random()<dt*60){const q=T.pos(c.s+(Math.random()-.4)*3,(T.RAIL-.1)*c.side);sparks(q.x,c.y+.5+Math.random()*.2,q.z,wvx,wvz,1);}}
 function sparks(x,y,z,vx,vz,n){for(let i=0;i<n;i++)puff(x,y,z,vx*.6+(Math.random()-.5)*5,1+Math.random()*3,vz*.6+(Math.random()-.5)*5,.05,.3+Math.random()*.4,1,SPARK,true);}
@@ -167,7 +175,7 @@ function light(){const f=v3.set(0,0,-1).applyQuaternion(cam.quaternion);f.y=0;f.
 let state='menu',paused=false,clock=0,cd=0,rt=0,msgT=0,bestKey='best',bestAll=store.get('best',0);
 const fmt=t=>{const m=Math.floor(t/60);return m+':'+(t-m*60).toFixed(3).padStart(6,'0').replace('.',',');};
 function say(t,d=1.6){$('msg').textContent=t;msgT=d;}
-function grid(){clearTracks();trL=[];P.forEach((c,i)=>{const g=i===0?5:i-1;c.lap=-1;c.laps=[];c.best=0;c.done=0;place(c,T.LEN-11.6-g*9,g%2?-2.6:2.6);c.prog=c.s-T.LEN;c.t0=0;});cy=me.yaw;scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);}
+function grid(){clearTracks();trL=[];mud=[];P.forEach((c,i)=>{const g=i===0?5:i-1;c.lap=-1;c.laps=[];c.best=0;c.done=0;place(c,T.LEN-11.6-g*9,g%2?-2.6:2.6);c.prog=c.s-T.LEN;c.t0=0;});cy=me.yaw;scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);}
 function go(){snd.start();if(tilt.supported()&&opt.ctl==='neigen'){if(tilt.alive()){tiltOn=true;tilt.center();startRace();}else openTilt();}else{tiltOn=false;startRace();}}
 // Geführte Einrichtung: jeder Tipp erledigt den nächsten Schritt, die Anzeige zeigt echte Sensordaten
 const TXT={start:['Tippe auf den Knopf und erlaube den Zugriff auf die Bewegungssensoren.','Neigen aktivieren'],again:['Freigabe erteilt. Ein Tipp noch, dann fragt der Browser nach.','Weiter'],ok:['Neigen funktioniert. Halte das Handy so, wie du fahren willst, und starte.','Losfahren'],
@@ -198,7 +206,7 @@ function sim(dt){
   if(hold){const o=cd;cd+=dt;for(let i=0;i<5;i++)if(o<1+i*.8&&cd>=1+i*.8){scene.userData.lamps[i].emissiveIntensity=16;snd.beep(420);}if(cd>5.3+GO){state='race';if(tiltOn)tilt.center();scene.userData.lamps.forEach(l=>l.emissiveIntensity=0);snd.beep(840,.5);say('Los!',1.1);}}else rt+=dt;
   const inp=state==='end'?{steer:0,thr:0,brk:.4,hb:false}:input(dt),n=Math.max(1,Math.ceil(dt*120)),h=dt/n;
   for(let i=0;i<n;i++){if(state==='end')aiStepMe(h);else drive(me,inp,h,hold);for(let j=1;j<6;j++)aiStep(P[j],P,h,opt.lvl,hold);if(!hold){const a=rails(me);if(a>1.2){snd.hit(a);shake=Math.min(1,a*.09);const q=T.pos(me.s+1,T.RAIL*me.side);sparks(q.x,me.y+.6,q.z,Math.sin(me.yaw)*me.vx,Math.cos(me.yaw)*me.vx,Math.min(20,a*3|0));}const b=bump(me,P);if(b>.8){snd.hit(b);shake=Math.min(1,b*.1);sparks(me.hx,me.y+.5,me.hz,Math.sin(me.yaw)*me.vx,Math.cos(me.yaw)*me.vx,Math.min(14,b*2|0));}}}
-  if(!hold){P.forEach(lapCheck);const w=Math.cos(me.yaw-T.yawAt(me.s));me.wrong=w<-.4&&me.vx>5?me.wrong+dt:0;if(me.wrong>1.2)say('Falsche Richtung',.3);effects(me,dt);spray(dt);snowTracks();}
+  if(!hold){P.forEach(lapCheck);const w=Math.cos(me.yaw-T.yawAt(me.s));me.wrong=w<-.4&&me.vx>5?me.wrong+dt:0;if(me.wrong>1.2)say('Falsche Richtung',.3);effects(me,dt);spray(dt);carTracks(dt);}
 }
 const GO=.4+Math.random()*.9;
 function aiStepMe(h){if(me.tl===null||me.auto!==1){me.tl=me.lat;me.auto=1;}aiStep(me,P,h,0,false);}
