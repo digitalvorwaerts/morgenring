@@ -64,6 +64,8 @@ function matsOf(root,color,hi){const map=new Map();root.traverse(o=>{if(!o.isMes
     if(/^Paint/.test(n))live(m,'coat');if(n==='Glass'||n==='Mirror')live(m,'direct');
     map.set(o.material,m);}o.material=m;o.castShadow=false;o.receiveShadow=true;if(m.name==='Glass')o.renderOrder=8;});return[...map.values()];}
 function rig(src,color,hi,shadow){const g=src.clone(true),mats=matsOf(g,color,hi),body=new THREE.Group(),r={mats,body,wheels:[],pads:[],steer:null,root:new THREE.Group()};r.root.add(body);
+  // Das Ausgangsmodell steht mit eingeschlagenen Vorderrädern: Radachsen genau quer stellen, sonst eiern die Räder beim Rollen
+  for(const n of g.children)if(/Wheel/.test(n.name)&&n.children.length){const a=new THREE.Vector3(1,0,0).applyQuaternion(n.children[0].quaternion),Q=new THREE.Quaternion().setFromUnitVectors(a,new THREE.Vector3(Math.sign(a.x)||1,0,0));for(const c of n.children){c.position.applyQuaternion(Q);c.quaternion.premultiply(Q);}}
   for(const n of[...g.children]){if(/^Wheel/.test(n.name)){n.rotation.order='YXZ';r.wheels.push(n);r.root.add(n);}else if(/^PadWheel/.test(n.name)){r.pads.push(n);r.root.add(n);}else{if(n.name==='Steer'){r.steer=n;r.sq=n.quaternion.clone();}body.add(n);}}
   if(shadow)g.traverse(()=>0),r.root.traverse(o=>{if(o.isMesh)o.castShadow=true;});r.brake=mats.find(m=>m.name==='Brakelight');return r;}
 // Live-Spiegelung: Würfelkarte am Auto, pro Bild wird eine Seite neu gerendert
