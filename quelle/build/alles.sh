@@ -74,4 +74,7 @@ python3 -c "
 import base64,json,os
 for f in('car.glb','car_lo.glb','trees.bin'):
   open('site/'+f.split('.')[0]+'_data.json','w').write(json.dumps({'b64':base64.b64encode(open('site/'+f,'rb').read()).decode()}));os.remove('site/'+f)"
+# --- Natur aus Blender: Baumgeometrie berechnen, fertige Texturen übernehmen
+python3 build/blender/baeume.py
+cp ../leaf_*.webp ../mauer*.webp ../fels*.webp ../rocks.json site/
 python3 build/pwa.py
