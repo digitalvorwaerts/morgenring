@@ -17,7 +17,7 @@ export function start(){if(C){C.resume();return;}try{C=new AudioContext();}catch
   const LA=loop(1700,14,.30),LB=loop(4600,30,.20),IR=auspuff(),cv=new Float32Array(2049);for(let i=0;i<2049;i++){const x=i/1024-1;cv[i]=Math.tanh(x*2.2+.18)-Math.tanh(.18);}
   const mk=(vol)=>{const g=gain(0,out),lo=filt('lowshelf',130,.7,g),lp=filt('lowpass',900,.5,lo),hp=filt('highpass',34,.6,lp),cn=C.createConvolver(),ws=C.createWaveShaper();lo.gain.value=3;cn.normalize=false;cn.buffer=IR;const rau=C.createWaveShaper(),c2=new Float32Array(2049);for(let i=0;i<2049;i++){const x=(i/1024-1)*3;c2[i]=(Math.tanh(x*1.5)+.18*Math.tanh(x*x*1.2))*.5;}rau.curve=c2;rau.oversample='2x';const vor=gain(.16,rau),mix=gain(.42,hp);cn.connect(vor);rau.connect(mix);ws.curve=cv;ws.oversample='2x';ws.connect(cn);const dry=gain(.06,hp);ws.connect(dry);const dr=gain(1,ws),a=gain(.8,dr),b=gain(.2,dr);return{g,lp,dr,dry,vor,a,b,ws,A:src(LA,a),B:src(LB,b),vol,thr:0,gear:1,cut:0};};
   E={p:mk(1.25),o:mk(.68)};E.pan=C.createStereoPanner();E.o.g.disconnect();E.o.g.connect(E.pan);E.pan.connect(out);
-  const n=(t,f,q)=>{const g=gain(0,out),fl=filt(t,f,q,g);src(nb,fl).playbackRate.value=.7+Math.random()*.4;return{g,fl};};E.wind=n('bandpass',500,.4);E.sq=n('bandpass',1150,7);E.sq2=n('bandpass',1720,9);E.roll=n('lowpass',260,.5);E.dirt=n('bandpass',700,.6);E.scr=n('bandpass',2600,2);E.rain=n('highpass',1800,.3);E.rainK=0;E.nb=nb;}
+  const n=(t,f,q)=>{const g=gain(0,out),fl=filt(t,f,q,g);src(nb,fl).playbackRate.value=.7+Math.random()*.4;return{g,fl};};E.wind=n('bandpass',500,.4);E.sq=n('bandpass',1150,7);E.sq2=n('bandpass',1720,9);E.roll=n('lowpass',260,.5);E.dirt=n('bandpass',700,.6);E.scr=n('bandpass',2600,2);E.rain=n('highpass',1800,.3);E.spl=n('bandpass',1150,.45);E.spk=0;E.rainK=0;E.nb=nb;}
 const set=(p,v,t=.04)=>p.setTargetAtTime(v,C.currentTime,t);
 const KL=.74; // Klangdrehzahl unter der Anzeige: großvolumig statt hochdrehend
 function knall(e,when,v){const s=C.createBufferSource();s.buffer=E.nb;s.playbackRate.value=.5+Math.random()*.35;const g=C.createGain();g.connect(e.ws);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(v,when+.0015);g.gain.setTargetAtTime(0,when+.004,.011+Math.random()*.012);s.connect(g);s.start(when,Math.random()*1.5);s.stop(when+.14);}
@@ -32,4 +32,6 @@ export function hit(v){if(!E)return;const s=C.createBufferSource();s.buffer=E.nb
 export function beep(f,d=.16){if(!E)return;const o=C.createOscillator(),g=gain(.16,out);o.frequency.value=f;o.type='triangle';o.connect(g);g.gain.setTargetAtTime(0,C.currentTime+d,.03);o.start();o.stop(C.currentTime+d+.2);}
 export function mute(){on=!on;if(E)set(out.gain,on?.8:0);return on;}
 export function pause(p){if(C)p?C.suspend():C.resume();}
+// Wasser am Radkasten: schnell da, langsamer Ausklang
+export function splash(k){if(!E)return;const auf=k>E.spk;E.spk=k;set(E.spl.g.gain,Math.min(.55,k*.75),auf?.012:.11);set(E.spl.fl.frequency,700+900*Math.min(1,k),.05);}
 export function rain(k){if(E)E.rainK=k;}
