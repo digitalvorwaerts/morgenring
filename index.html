@@ -31,7 +31,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-he
 #bb{height:6px;max-width:460px;margin:0 auto;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.24)}#bb i{display:block;height:100%;border-radius:3px;background:#fff;transform:translateX(-100%);transition:transform .5s ease-out}
 #br{margin-top:16px;padding:0 26px;border-radius:6px;background:var(--red);font-weight:600}
 #boot.fehler #road i{animation:none}#boot.fehler #bb{display:none}
-</style></head><body>
+#qinfo{display:block;margin-top:6px;opacity:.75;max-width:30ch}#qinfo:empty{display:none}</style></head><body>
 <div id="boot"><div id="sun"></div>
 <svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true"><path fill="#6d5a62" d="M0 210 110 150 190 178 300 82 372 140 440 112 540 196 660 168 760 108 830 148 930 58 1010 132 1080 104 1200 176V300H0Z"/><path fill="#3d3a3c" d="M0 236 90 214 210 238 330 196 450 232 600 250 740 226 860 198 980 230 1090 204 1200 228V300H0Z"/><path fill="#2b2a25" d="M0 268 160 252 340 272 600 282 850 270 1030 250 1200 264V300H0Z"/></svg>
 <div id="land"><div id="road"><i></i></div></div>
@@ -68,7 +68,7 @@ fieldset{border:0;padding:0}legend{padding:0;margin-bottom:6px;color:#e4dbd0;fon
 <fieldset><legend>Tageszeit</legend><div class="seg" id="tod"></div></fieldset>
 <fieldset><legend>Wetter</legend><div class="seg" id="wx"></div></fieldset>
 <fieldset id="ctlf" hidden><legend>Lenkung</legend><div class="seg" id="ctl"></div></fieldset>
-<fieldset><legend>Grafik</legend><div class="seg" id="qual"></div><small id="qinfo" style="display:block;margin-top:6px;opacity:.75"></small></fieldset>
+<fieldset><legend>Grafik</legend><div class="seg" id="qual"></div><small id="qinfo"></small></fieldset>
 <button class="go" id="go" disabled>Rennen starten</button></div>
 <p id="hint" role="status"></p>
 <p id="keys"><b>Pfeile</b> oder <b>WASD</b> fahren, <b>Leertaste</b> Handbremse, <b>C</b> Kamera, <b>R</b> zurücksetzen, <b>P</b> Pause, <b>M</b> Ton. Gamepad geht auch.</p>
